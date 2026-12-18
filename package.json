@@ -1,0 +1,21 @@
+{
+  "name": "hakimi",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "哈基米 — 毛茸茸的 1v1 联机 3D 猫猫格斗游戏",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "start": "node server/index.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "@fontsource/zcool-kuaile": "^5.3.1",
+    "playwright-core": "^1.66.0",
+    "vite": "^8.4.4"
+  }
+}

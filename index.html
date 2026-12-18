@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#050d11" />
+    <meta name="description" content="哈基米 — 雨夜霓虹街巷里的 1v1 联机 3D 猫猫格斗游戏" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>哈基米 · 霓虹雨巷 1v1</title>
+  </head>
+  <body>
+    <div id="app" class="app">
+      <!-- 全局音量控制 -->
+      <div id="audio-controls" class="audio-controls" aria-label="声音设置">
+        <button id="btn-mute" class="audio-btn" type="button" aria-label="静音" aria-pressed="false">
+          <span id="mute-icon" aria-hidden="true">🔊</span>
+        </button>
+        <input id="volume-slider" class="volume-slider" type="range" min="0" max="100" value="70" aria-label="音量" />
+        <span id="volume-value" class="volume-value">70</span>
+      </div>
+
+      <!-- 主菜单 -->
+      <section id="screen-menu" class="screen menu-screen is-active" aria-label="主菜单">
+        <div class="menu-ambient" aria-hidden="true">
+          <span class="ambient-blob blob-one"></span>
+          <span class="ambient-blob blob-two"></span>
+          <span class="ambient-paw paw-one">🐾</span>
+          <span class="ambient-paw paw-two">🐾</span>
+        </div>
+        <div class="menu-grid">
+          <div class="menu-copy">
+            <div class="menu-kicker"><span class="kicker-dot"></span>1v1 NIGHT ALLEY · 霓虹猫战</div>
+            <div class="logo-lockup">
+              <span class="logo-sticker">喵！</span>
+              <h1 class="logo-text" aria-label="哈基米">哈基米</h1>
+              <span class="logo-english">HAKIMI</span>
+            </div>
+            <p class="menu-tagline">五只猫猫，一条霓虹雨巷，<br /><span>今夜谁称王？</span></p>
+            <p class="menu-desc">叫上朋友，输入同一个房间号，在雨后的街角来一场低伏、无声的 1v1 对决。</p>
+            <nav class="menu-buttons" aria-label="主菜单">
+              <button id="btn-start" class="btn btn-primary btn-xl menu-btn" type="button">
+                <span class="btn-mark">01</span>
+                <span class="btn-copy"><strong>开始游戏</strong><small>联机 1v1 · 输入房间号</small></span>
+                <span class="btn-arrow">→</span>
+              </button>
+              <button id="btn-training" class="btn btn-mint btn-xl menu-btn" type="button">
+                <span class="btn-mark">02</span>
+                <span class="btn-copy"><strong>人机训练</strong><small>木偶陪练 · 熟悉技能</small></span>
+                <span class="btn-arrow">→</span>
+              </button>
+              <button id="btn-exit" class="btn btn-soft btn-xl menu-btn btn-exit" type="button">
+                <span class="btn-mark">03</span>
+                <span class="btn-copy"><strong>退出</strong><small>下次再回来喵</small></span>
+                <span class="btn-arrow">→</span>
+              </button>
+            </nav>
+            <p class="menu-tip"><kbd>WASD</kbd> 移动 <span>·</span> 鼠标转向 <span>·</span> 左键挠击 <span>·</span> 右键格挡</p>
+          </div>
+
+          <div class="menu-stage" id="menu-stage" aria-label="雨夜霓虹街心，五只猫猫追逐毛线球">
+            <div class="menu-orb" aria-hidden="true"></div>
+            <canvas id="menu-canvas"></canvas>
+            <span class="floating-sticker sticker-a">喵～</span>
+            <span class="floating-sticker sticker-b">🐾 5 只猫猫</span>
+            <span class="floating-sticker sticker-c">毛茸茸的！</span>
+            <span class="floating-sticker sticker-d">1v1</span>
+            <div class="menu-stage-caption"><span class="caption-dot"></span>SECTOR 04 · 雨夜街角 · 猫猫们正在热身</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 房间号弹窗 -->
+      <div id="room-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="room-title" hidden>
+        <div class="modal-backdrop" id="room-backdrop"></div>
+        <div class="modal-card">
+          <button class="modal-x" id="room-x" type="button" aria-label="取消">×</button>
+          <div class="modal-badge" aria-hidden="true">ROOM</div>
+          <h2 id="room-title">输入房间号</h2>
+          <p class="modal-sub">和好友输入<b>同一个房间号</b>，就能进入同一场对局。</p>
+          <form id="room-form" novalidate>
+            <label class="field-label" for="room-input">房间号 <small>4–6 位数字</small></label>
+            <div class="room-input-row">
+              <input
+                id="room-input"
+                class="room-input"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                maxlength="6"
+                placeholder="例如 1234"
+                aria-describedby="room-hint room-error"
+              />
+              <button id="room-random" class="dice-btn" type="button" aria-label="随机生成房间号" title="随机生成">🎲</button>
+            </div>
+            <p id="room-hint" class="field-hint">号码不存在会自动创建房间；已有房间则直接加入。</p>
+            <p id="room-error" class="form-error" role="alert"></p>
+            <div class="modal-actions">
+              <button id="room-cancel" class="btn btn-soft" type="button">取消</button>
+              <button id="room-submit" class="btn btn-primary" type="submit"><span id="room-submit-text">进入房间</span> <span aria-hidden="true">→</span></button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- 选猫界面 -->
+      <section id="screen-select" class="screen select-screen" aria-label="选择猫猫">
+        <header class="select-top">
+          <button id="btn-select-back" class="soft-btn back-btn" type="button"><span aria-hidden="true">←</span> 返回</button>
+          <div class="select-title">
+            <span class="eyebrow" id="select-eyebrow">ROOM LOBBY</span>
+            <h2 id="select-heading">选择你的猫猫</h2>
+          </div>
+          <div class="select-meta">
+            <div class="room-chip" id="select-room-chip"><span>房间号</span><strong id="select-room-code">1234</strong><button id="btn-copy-room" type="button">复制</button></div>
+            <div class="timer-chip" id="select-timer-chip" aria-live="polite"><span class="timer-label">选择时间</span><span id="select-timer-num">30</span><small>秒</small></div>
+          </div>
+        </header>
+
+        <div class="select-layout">
+          <aside class="select-info panel-card">
+            <div class="cat-number" id="story-number">01 / 05</div>
+            <div class="cat-title-row">
+              <h3 id="cat-name">奶牛猫</h3>
+              <span id="cat-english">COW CAT</span>
+            </div>
+            <div class="passive-box">
+              <span class="mini-label">专属被动</span>
+              <strong id="passive-name">猫咪神经病</strong>
+              <p id="passive-desc"></p>
+            </div>
+            <div class="story-label">猫猫小故事</div>
+            <p id="cat-story" class="cat-story"></p>
+            <div class="info-footnote">皮肤只改变外观，不影响属性和技能。</div>
+          </aside>
+
+          <div class="select-center">
+            <div class="select-stage" id="select-stage">
+              <div class="stage-halo" aria-hidden="true"></div>
+              <canvas id="select-canvas" aria-label="所选猫猫的预览"></canvas>
+              <span class="stage-name" id="stage-name">奶牛猫</span>
+              <span class="stage-skin-badge" id="stage-skin">原皮</span>
+            </div>
+            <div class="cat-tabs" id="cat-tabs" role="tablist" aria-label="选择猫咪"></div>
+          </div>
+
+          <aside class="select-skins panel-card">
+            <div class="skin-head">
+              <h3>皮肤</h3>
+              <span>纯外观</span>
+            </div>
+            <div class="skin-list" id="skin-list" role="radiogroup" aria-label="选择皮肤"></div>
+            <p class="skin-note">玩偶服里面，还是同一只可爱猫猫。</p>
+          </aside>
+        </div>
+
+        <footer class="select-foot">
+          <div class="select-status" id="select-status"><span class="status-dot"></span><span id="select-status-text">选择你的猫猫</span></div>
+          <button id="btn-select-lock" class="btn btn-primary btn-lock" type="button">锁定选择 <span aria-hidden="true">→</span></button>
+        </footer>
+
+        <div id="select-overlay" class="select-overlay" hidden>
+          <div class="select-overlay-card">
+            <span class="overlay-badge" id="overlay-badge">等待加入</span>
+            <h3 id="overlay-title">等待另一位玩家…</h3>
+            <p id="overlay-text">把房间号告诉朋友，输入相同号码即可加入。</p>
+            <div class="overlay-room"><span>房间号</span><strong id="overlay-room-code">1234</strong><button id="btn-overlay-copy" type="button">复制</button></div>
+            <div class="overlay-players" id="overlay-players"></div>
+            <button id="btn-enter-battle" class="btn btn-primary" type="button" hidden>进入战斗 <span aria-hidden="true">→</span></button>
+            <p class="overlay-hint" id="overlay-hint"></p>
+            <button id="btn-overlay-leave" class="soft-btn overlay-leave" type="button">离开房间</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 对战界面 -->
+      <section id="screen-battle" class="screen battle-screen" aria-label="对战场地">
+        <canvas id="battle-canvas"></canvas>
+        <div class="battle-vignette" aria-hidden="true"></div>
+        <div class="battle-hud">
+          <div class="hud-top">
+            <div class="fighter-card fighter-self">
+              <div class="fighter-meta">
+                <span class="you-tag">你</span>
+                <strong id="hud-self-name">奶牛猫</strong>
+                <span id="hud-self-passive" class="passive-tag">猫咪神经病</span>
+              </div>
+              <div class="hp-track">
+                <div id="hud-self-hp" class="hp-fill"></div>
+                <span id="hud-self-hp-text" class="bar-text">100 / 100</span>
+              </div>
+              <div class="qi-track">
+                <span class="qi-label">哈气</span>
+                <div class="qi-bar"><div id="hud-self-qi" class="qi-fill"></div></div>
+                <span id="hud-self-qi-text" class="qi-text">100</span>
+              </div>
+              <div class="status-row" id="hud-self-status"></div>
+            </div>
+            <div class="hud-center">
+              <div class="vs-mark">1<span>v</span>1</div>
+              <div id="hud-ping" class="ping">-- ms</div>
+            </div>
+            <div class="fighter-card fighter-enemy">
+              <div class="fighter-meta">
+                <span class="passive-tag" id="hud-enemy-passive">大局为重</span>
+                <strong id="hud-enemy-name">橘猫</strong>
+                <span class="you-tag enemy-tag">对手</span>
+              </div>
+              <div class="hp-track">
+                <div id="hud-enemy-hp" class="hp-fill"></div>
+                <span id="hud-enemy-hp-text" class="bar-text">100 / 100</span>
+              </div>
+              <div class="qi-track">
+                <span id="hud-enemy-qi-text" class="qi-text">100</span>
+                <div class="qi-bar"><div id="hud-enemy-qi" class="qi-fill"></div></div>
+                <span class="qi-label">哈气</span>
+              </div>
+              <div class="status-row" id="hud-enemy-status"></div>
+            </div>
+          </div>
+
+          <div id="battle-banner" class="battle-banner" aria-live="polite"></div>
+          <div id="battle-tip" class="battle-tip"></div>
+
+          <div class="hud-bottom">
+            <div id="desktop-skillbar" class="desktop-skillbar" aria-label="操作提示"></div>
+            <div class="battle-actions">
+              <button id="btn-training-reset" class="soft-btn battle-small-btn" type="button" hidden>重置木偶</button>
+              <button id="btn-battle-leave" class="soft-btn battle-small-btn" type="button">退出对局</button>
+            </div>
+          </div>
+
+          <div id="battle-wait-overlay" class="battle-wait-overlay" hidden>
+            <div class="wait-card">
+              <span class="spinner" aria-hidden="true"></span>
+              <h3 id="battle-wait-title">等待对手准备…</h3>
+              <p id="battle-wait-text">双方点击「进入战斗」后，倒计时开始。</p>
+            </div>
+          </div>
+
+          <div id="pointer-hint" class="pointer-hint" hidden>点击画面锁定鼠标 · 移动鼠标控制视角</div>
+          <div id="float-layer" class="float-layer" aria-hidden="true"></div>
+          <div id="battle-crosshair" class="battle-crosshair" aria-hidden="true"></div>
+
+          <div id="mobile-controls" class="mobile-controls" aria-label="触屏操作">
+            <div id="joystick-zone" class="joystick-zone">
+              <div class="joystick-ring"><div id="joystick-knob" class="joystick-knob"></div></div>
+              <span class="joystick-label">移动</span>
+            </div>
+            <div class="touch-actions">
+              <button id="touch-sprint" class="tbtn tbtn-small tbtn-sprint" type="button" aria-label="按住冲刺"><span>冲刺</span><small>按住</small></button>
+              <button class="tbtn tbtn-attack" id="touch-attack" data-action="attack" type="button" aria-label="攻击"><span>攻击</span></button>
+              <button class="tbtn" id="touch-guard" data-action="guard" type="button" aria-label="防御"><span>防御</span></button>
+              <button class="tbtn tbtn-small" id="touch-dodge" data-action="dodge" type="button" aria-label="闪避"><span>闪避</span><small>18</small></button>
+              <button class="tbtn tbtn-small tbtn-hiss" id="touch-hiss" data-action="hiss" type="button" aria-label="哈气"><span>哈气</span><small>24</small></button>
+              <button class="tbtn tbtn-small" id="touch-charge" data-action="charge" type="button" aria-label="蓄力"><span>蓄力</span><small>24</small></button>
+              <button class="tbtn tbtn-small" id="touch-heal" data-action="heal" type="button" aria-label="回血"><span>回血</span><small>30</small></button>
+            </div>
+            <button id="touch-leave" class="tbtn touch-leave" type="button" aria-label="退出对局">退出</button>
+            <button id="touch-reset" class="tbtn tbtn-small touch-reset" type="button" aria-label="重置木偶" hidden>重置</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 结算界面 -->
+      <section id="screen-result" class="screen result-screen" aria-label="对局结果">
+        <div class="result-backdrop" aria-hidden="true"></div>
+        <div class="result-layout">
+          <div class="result-copy">
+            <div class="result-eyebrow" id="result-eyebrow">VICTORY</div>
+            <h1 id="result-title" class="result-title">胜利！</h1>
+            <p id="result-desc" class="result-desc">王座、奖杯和肥鱼，都是你的。</p>
+            <div class="result-actions">
+              <button id="btn-rematch" class="btn btn-primary" type="button">再来一局 <span aria-hidden="true">→</span></button>
+              <button id="btn-result-home" class="btn btn-soft" type="button">返回主页</button>
+            </div>
+            <p id="result-wait" class="result-wait" aria-live="polite"></p>
+            <p class="result-footnote">“下一局，我一定会赢回来的喵。”</p>
+          </div>
+          <div class="result-stage" id="result-stage">
+            <canvas id="result-canvas" aria-label="猫猫的胜负结算画面"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- 退出画面 -->
+      <div id="exit-screen" class="exit-screen" hidden>
+        <div class="exit-card">
+          <span class="exit-paw" aria-hidden="true">🐾</span>
+          <h2>感谢游玩「哈基米」</h2>
+          <p>猫猫们会想你的。如果标签页没有自动关闭，可以直接关掉它，或者再回来看看。</p>
+          <button id="btn-exit-back" class="btn btn-primary" type="button">回到开始界面</button>
+        </div>
+      </div>
+
+      <div id="toast-root" class="toast-root" aria-live="assertive"></div>
+      <div id="connection-note" class="connection-note" hidden>正在连接服务器…</div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

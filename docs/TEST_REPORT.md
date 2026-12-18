@@ -1,0 +1,105 @@
+# 《哈基米》最终验证记录
+
+验证环境：Windows / Node.js v24.22.3 / pnpm 11.28.5 / 无头 Microsoft Edge 159（SwiftShader WebGL）/ 本地服务 `http://127.0.0.1:3000`。
+
+## 规则级模拟测试
+
+命令：`node scripts/test-sim.mjs`
+
+- **16 / 16 通过**。
+- 覆盖：普通攻击前摇与半径、完美防御、防御过早/破防时无法防御、E 打断回血与蓄力、破防增伤与消耗、F 蓄力按左键释放/自动释放/扇形/被命中打断、Q 回血不因普攻中断且 3 秒完成、闪避位移与无敌帧、五只猫被动、血量归零结算、训练木偶重置。
+
+## 桌面浏览器联机 E2E
+
+命令：`node scripts/e2e-gameplay.mjs`（两个 1440×900 页面）
+
+实测结果：
+
+- 两个页面通过同一个随机房间号进入同一房间，分别选择狸花猫+小丑服 / 布偶猫。
+- 选猫 → 双方锁定 → prep → 进入战斗 → 3 秒倒计时 → playing 全部通过。
+- 键盘 `W` 靠近对手：距离 8.4 → 1.67，在攻击范围内。
+- 真实鼠标左键攻击：对手 HP 100 → 85.8（狸花猫 12×1.18 = 14.16，余数因显示四舍五入）。
+- 键盘 `E`：对手获得约 2.85 秒破防；随后一击伤害 21.9（14.16×1.55 ≈ 21.95）。
+- 持续攻击直至对手血量归零：`phase='ended'`、`winnerSlot=0`。
+- 结算：p1 显示「胜利！」`is-win`，p2 显示「失败」`is-lose`；均为独立场景绘制。
+- 双方点击「再来一局」：回到同一房间 `selecting` 选猫界面。
+- 无 pageerror / console error。
+
+## 人机训练与方向验证
+
+命令：`node scripts/e2e-training.mjs`
+
+- 进入人机训练并选狸花猫+恐龙服；倒计时横幅显示 3、2、1、开战。
+- `Q` 开始后状态为 `heal`、状态标签「回血中」出现；按住 `W` 380ms，z 保持 -2.6 不变（不能移动）；3 秒后恢复 `idle`。
+- 面向 +Z 时按 `D`：x 变为约 -2.15（屏幕右侧 = -X），方向正确。
+- 鼠标向右看：yaw 0 → -0.245，方向正确。
+- 无 pageerror / console error。
+
+## 手机触屏 E2E
+
+命令：`node scripts/e2e-mobile.mjs portrait`、`node scripts/e2e-mobile.mjs landscape`（`?touch=1`）
+
+- **390×844 竖屏**与 **844×390 横屏**两个流程均 exit 0，无 console error。
+- 触屏布局渲染正常：虚拟摇杆在左下，技能/攻击/防御在右下。
+- 鼠标模拟手指拖动左侧摇杆：z 从 -2.6 → 1.4（向前移动成功）。
+- 在空白区域拖动视角：yaw 从 0 → -0.1488（向右转成功）。
+- 点击触屏「攻击」：木偶 HP 减少 12；按钮状态/技能栏与冷却显示正常。
+- 点击「蓄力」：`fcharge`，攻击按钮文案变为「释放」；点击后命中，木偶 HP 减少约 30。
+- 点击「重置」：木偶与玩家位置、血量与哈气恢复。
+
+## 音频
+
+命令：`node scripts/test-audio.mjs`
+
+- 页面未点击前：`audio.unlocked=false`、菜单 BGM `paused=true`。
+- 点击页面后：`unlocked=true`、`currentTime` 正常推进（0.79 → 2.19 秒），`readyState=4`；所有音频资源加载成功。
+- 静音按钮：`muted=true`、图标 🔇、BGM 实际音量 `0`。
+- 音量滑条调到 30：`volume=0.3`、菜单 BGM 音量 0.19（0.62×0.3）。
+- 其他 BGM/音效改为按需加载，降低首次打开流量。
+
+### 真实猫叫音效修订
+
+按用户反馈，已移除“用 TTS 念老吴老吴”的旧实现，并把战斗/猫咪发声替换为 **CC0 真实猫咪录音**（来源与授权见 [`AUDIO_CREDITS.md`](./AUDIO_CREDITS.md)）：
+
+- `laowu.wav` 2.42s：暹罗猫两段真实嗷呜拼接（“老吴老吴” = 猫咪“嗷呜嗷呜”的梗）；Q 回血时播放。
+- `hiss.wav` 0.67s：真实公猫哈气；E 时播放。
+- `slash.wav` 0.62s：普通攻击起手短喵；服务端新增 `attackStart` 事件，由 `e2e-training` 实测触发 `slash`。
+- `heavy.wav` 1.47s（蓄力释放）、`charge-start.wav` 0.72s（蓄力中低吼）、`hit.wav` 1.35s / `hurt.wav` 1.15s / `hit-heavy.wav` 1.07s（命中、挨打、重击）、`evade.wav` 0.96s（闪避成功小奶猫叫）。
+- `node scripts/test-audio.mjs`：用浏览器 `AudioContext.decodeAudioData` 逐个解码 9 个真实猫叫 WAV，全部成功且时长正确。
+- `node scripts/e2e-training.mjs` 日志：Q 触发 `['laowu']`；E 触发 `hiss`；鼠标普攻触发 `slash`；`node scripts/test-sim.mjs` 16/16 通过（含 `attackStart` 断言）。
+
+## 四足猫 / 拟真姿态修订
+
+按用户反馈，猫猫已从拟人站立模型改为四足猫（`src/three/catModel.js`）：肩/髋 + 膝（肘）两节式四肢、6 节链式尾巴、头颈独立控制，去掉了脸颊腮红、头顶呆毛以及人形抱奖杯/举手等动作。待机与战斗动作全部程序化生成。
+
+- 待机循环（选猫预览）：19 秒一次，依次张望 → 趴伏（农民揣）→ 抬爪舔毛 → 嗅地 → 打哈欠。新主题下脚本在 `idleClock≈1.42`（alert）、`4.83`（loaf 0.90）、`8.69`（groom 0.86）、`11.17`（sniff 0.86）、`13.77`（yawn 开始）分别确认权重并截屏，动作正常。SwiftShader 下帧率降低且每帧 dt 有上限，因此截图脚本按 `idleClock` / 权重条件等待，不按秒数等待。
+- 战斗姿态：常驻低伏（额外下沉 0.085 + 待机 0.03 模型单位）；普攻为抬起右前爪的拍击，蓄力时压低身体并带臀部小晃，F 释放为双前爪前伸扑击，防御压身收头，闪避弹开，Q 趴伏炸毛，E 哈气张嘴竖毛，失败/血量归零为侧躺。
+- 用临时姿态脚本（停掉选猫场景动画环后手动推进 70 帧并渲染）检查了 idle / attack-windup / attack-swipe / fcharge / frelease / guard / heal / dodge / dead / victory / defeat 这 11 个姿态，均正常渲染。
+- 相机降到猫背附近：距离 5.1、默认仰角 0.22、肩偏移 0.5，视点高度约 0.56；效果截图为 `03-battle-start.png`、`05-hiss-broken.png` 等。
+- 本次修订之后重新运行并通过：`e2e-training.mjs`（exit 0）、`e2e-gameplay.mjs`（exit 0）、`e2e-mobile.mjs portrait` 与 `landscape`（exit 0）。
+- 最终截图更新于 `docs/screenshots/`：`13-idle-groom.png`（舔毛）、`14-idle-yawn.png`（打哈欠）、`15-idle-cow.png`（原皮四足猫）、`16-idle-loaf.png`（趴伏）、`17-idle-alert.png`（张望）与 `18-mobile-menu.png`（手机主菜单）。
+
+## 雨夜霓虹主题修订（参考《Stray / 迷失》）
+
+- 对战场景重写为雨夜旧城：湿石板、反光水洼、细雨线、旧混凝土楼立面、湿痕窗格、空调外机、管线、灯串、垃圾箱、售卖机、配电箱与街角野草；程序化霓虹「喵面馆」「24H」「夜猫」「猫街」「BAR」等带点光与闪烁。
+- 主菜单改为雨夜街心霓虹平台，选猫舞台改为潮湿霓虹环、星星灯与街招，结算改为暗场古铜王座与冷蓝软垫；全部截图人工审阅。
+- `src/styles/stray.css` 把界面换为烟玻深色、细描边、琥珀按钮与无衬线标题；更新了主菜单文案与部分猫猫故事。`docs/ART_DIRECTION.md` 记录了配色和实现位置。
+- 本轮视觉修改后重新运行并通过：`node scripts/e2e-training.mjs`（Q 期间按住 W，z 保持 -2.6；exit 0）、`node scripts/e2e-gameplay.mjs`（exit 0）、`node scripts/e2e-mobile.mjs portrait` / `landscape`（exit 0）。
+- 软渲染下全屏截图会耗时数秒，E2E 中原来“截图后再验证 3 秒破防增伤”的固定顺序导致破防自然过期；已把 `e2e-gameplay.mjs` 改为截图后若破防剩余不足则等 E 冷却补一次嘲讽（仍是“破防后下一击”），并验证破防后的普通攻击 21.9 点伤害；规则与数值没有改变。
+- 主题截图更新在 `docs/screenshots/`（01–18），替换了旧奶油色版本；`16-pounce-release.png` 旧图已移除。
+
+## P5 风格头顶血条 / 哈气条
+
+- 顶部两侧的大血条卡移除；`hud-top` 只保留居中的 1v1 与延迟。两张 `.fighter-card` 改由 `main.js` 的 `refreshOverheadHud()` 每帧更新，位置来自 `BattleScene.getOverheadAnchor()` 的 3D 猫头投影（木偶取头顶高度）。
+- 红色 HP 条、黄色哈气条采用白边黑底、点阵、斜切、粗体数字、星星指针与斜体状态徽章；CSS 在 `src/styles/hud-p5.css`。
+- 两张头顶卡投影重叠时，代码将靠上的卡片上移并用 `.overhead-leader` 细线/菱形指针拉回原位；手机横屏另有更紧凑的尺寸。
+- 截屏复查：桌面 1440×900、竖屏 390×844、横屏 844×390 均能看到两条 HUD 跟随各自猫头（训练木偶也显示「∞」血条）；移动端提示条不再遮住木偶的头顶卡。
+- 按用户反馈再次缩小：桌面卡宽上限 152px、手机竖屏上限 132px、横屏上限 122px（与猫头相当）；字号、HP/哈气条高、内边距和状态标签同步缩小。缩小后重新运行 `e2e-training.mjs`、`e2e-mobile.mjs portrait` / `landscape`、`e2e-gameplay.mjs` 均 exit 0，并更新了桌面与手机截图。
+- 本改动后重新运行：`e2e-training.mjs` exit 0、`e2e-gameplay.mjs` exit 0（破防增伤 21.9 通过）、`e2e-mobile.mjs portrait` / `landscape` exit 0；`test-sim.mjs` 16/16，`test-audio.mjs` 通过。
+- 说明：同时运行多个无头 Edge 的软渲染测试时，其中一次 E2E 曾在等待进入 `playing` 的 10 秒超时；单独重跑即 exit 0。这是 SwiftShader 资源竞争的测试偶发超时，不是规则失败。
+
+## 未能在当前环境执行的验证
+
+- **Render 云端正式部署**：当前环境没有用户账号/部署令牌，且没有用户本人登录授权；不能代替用户注册。已在仓库准备好 `Dockerfile`、`render.yaml` 和分步说明。
+- **Docker 镜像构建**：当前 Windows 环境未安装 Docker，只能静态检查 Dockerfile；本地以 `pnpm build && pnpm start` 验证了同一套服务端和前端构建产物。
+- 临时公网隧道（localhost.run / Serveo / Pinggy / Tunnelmole / localtunnel）做过尝试：部分速度过慢，部分不支持 WebSocket 升级或不稳定，因此未作为正式交付链接使用。

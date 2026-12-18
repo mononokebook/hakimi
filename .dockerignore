@@ -1,0 +1,8 @@
+node_modules
+.pnpm-store
+dist
+test-artifacts
+.git
+*.log
+.env
+playwright-report
