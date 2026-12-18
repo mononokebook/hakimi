@@ -1,3 +1,14 @@
+---
+title: 哈基米 HAKIMI
+emoji: 🐱
+colorFrom: indigo
+colorTo: red
+sdk: docker
+app_port: 3000
+pinned: false
+short_description: 雨夜霓虹巷的 3D 联机猫猫格斗游戏
+---
+
 # 哈基米（HAKIMI）
 
 雨夜霓虹街巷里的 **1v1 联机 3D 猫猫格斗游戏**。五只四足猫猫、可选玩偶服皮肤、贴地低机位的第三人称视角、手机触屏适配，以及完整的房间、选猫、对战和胜负结算流程。整体美术方向从原来的奶油色卡通小镇改为参考《Stray / 迷失》的雨后霓虹旧城。
