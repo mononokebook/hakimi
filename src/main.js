@@ -135,12 +135,12 @@ const overheadCards = {
   self: document.querySelector('.fighter-self'),
   enemy: document.querySelector('.fighter-enemy'),
 };
-for (const node of Object.values(overheadCards)) {
-  if (!node) continue;
+// 仅敌方卡片保留指向猫头的短引导线；己方卡片向左侧让位后不再绘制黄色长线。
+if (overheadCards.enemy) {
   const leader = document.createElement('span');
   leader.className = 'overhead-leader';
   leader.setAttribute('aria-hidden', 'true');
-  node.appendChild(leader);
+  overheadCards.enemy.appendChild(leader);
 }
 const overlayStats = {
   other: null,

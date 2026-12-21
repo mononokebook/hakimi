@@ -13,6 +13,11 @@
 - 回归：`test-sim.mjs` 16/16、`e2e-training.mjs`、`e2e-gameplay.mjs`、`e2e-flow.mjs`、`test-audio.mjs` 全部通过；`npm run build` 通过，Vite dev 桌面与触屏外壳均正常。
 - 截图：`docs/screenshots/09-mobile-portrait-landscape.png`（竖持打开即横屏的主菜单）、`20-mobile-portrait-battle.png`（对局中竖持仍横屏）。
 
+## 2026-12-21 追加：删除己方头顶血条的黄色引导线
+
+- `src/main.js` 只给敌方卡片 `.fighter-enemy` 创建 `.overhead-leader`，己方卡片 `.fighter-self` 不再生成黄色引导线；猫头顶端的菱形锚点与敌方短引导线保留。
+- 1440×900 桌面端与 844×390 手机横屏触屏的实战截图确认：己方血条/哈气条下方的黄色长线已消失；`e2e-training.mjs` 与 `e2e-mobile.mjs landscape` 通过。
+
 ## 2026-12-21 验证：锁敌 / 手机横屏 / 设置
 
 - `node scripts/e2e-training.mjs`：敌方投影坐标为屏幕正中心（1440×900 下 `720,450`）；鼠标移动到其他位置后，`getAimYaw()` 与相机 yaw 不变，`document.pointerLockElement` 为 `null`。D 横移、Q 回血、E 哈气、鼠标左键攻击及猫叫音效仍通过。
