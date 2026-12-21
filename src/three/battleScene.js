@@ -1,14 +1,55 @@
 import * as THREE from 'three';
 import { RULES, clamp, normalizeAngle } from '../../shared/gameConfig.js';
-import { buildWarmArena, WARM_ARENA_IDS } from './warmArena.js';
+import { buildWarmArena, WARM_ARENA_IDS, WARM_TIME_IDS } from './warmArena.js';
 import { CatModel, DummyModel } from './catModel.js';
 
 const damp = THREE.MathUtils.damp;
 const lerp = THREE.MathUtils.lerp;
 
 const UNIT_RING = new THREE.RingGeometry(0.935, 1.0, 96);
+const UNIT_TORUS = new THREE.TorusGeometry(1, 0.05, 5, 44);
 let SPARK_TEX = null;
+let PLUS_TEX = null;
 let SECTOR_GEO = null;
+
+function plusTexture() {
+  if (PLUS_TEX) return PLUS_TEX;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 64, 64);
+  ctx.fillStyle = '#ffffff';
+  ctx.shadowColor = 'rgba(255,255,255,0.9)';
+  ctx.shadowBlur = 8;
+  const r = 9;
+  ctx.beginPath();
+  ctx.roundRect(27, 10, 10, 44, r);
+  ctx.roundRect(10, 27, 44, 10, r);
+  ctx.fill();
+  PLUS_TEX = new THREE.CanvasTexture(c);
+  return PLUS_TEX;
+}
+
+function shieldMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uOpacity: { value: 0 },
+      uColor: { value: new THREE.Color('#9fe3ff') },
+    },
+    vertexShader: [
+      'varying vec3 vN; varying vec3 vV;',
+      'void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    ].join('\n'),
+    fragmentShader: [
+      'uniform float uOpacity; uniform vec3 uColor; varying vec3 vN; varying vec3 vV;',
+      'void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0); float grid = 0.5 + 0.5 * sin(vN.y * 22.0); float a = uOpacity * (0.08 + f * 1.05 + grid * 0.08); gl_FragColor = vec4(uColor * (0.85 + f * 0.9), a); }',
+    ].join('\n'),
+  });
+}
 
 function sparkTexture() {
   if (SPARK_TEX) return SPARK_TEX;
@@ -134,7 +175,16 @@ export class BattleScene {
     this.camera.lookAt(0, 1, 0);
     this.arena = null;
     this.arenaId = null;
-    this.setArena(options.arenaId || WARM_ARENA_IDS[0]);
+    this.arenaTime = WARM_TIME_IDS.includes(options.arenaTime) ? options.arenaTime : 'sunset';
+    this.arenaFestive = Boolean(options.arenaFestive);
+    this.timedFx = [];
+    this.effects = [];
+    this.particles = [];
+    this.floatQueue = [];
+    this.setArena(options.arenaId || WARM_ARENA_IDS[0], {
+      time: this.arenaTime,
+      festive: this.arenaFestive,
+    });
 
     this.cameraYaw = 0;
     this.cameraPitch = 0.22;
@@ -143,9 +193,6 @@ export class BattleScene {
     this.phase = 'prep';
     this.snapshot = null;
     this.entities = new Map();
-    this.effects = [];
-    this.particles = [];
-    this.floatQueue = [];
     this.active = false;
     this.raf = 0;
     this.lastFrame = 0;
@@ -170,21 +217,43 @@ export class BattleScene {
     }
   }
 
-  /** 切换战斗背景（足球场 / 篮球场 / 草地 / 擂台），会释放旧场景资源。 */
-  setArena(id) {
+  /** 切换战斗背景（足球场 / 篮球场 / 草地 / 擂台），可同时指定随机时段与圣诞彩蛋。 */
+  setArena(id, opts = {}) {
     const next = WARM_ARENA_IDS.includes(id) ? id : WARM_ARENA_IDS[0];
-    if (this.arena && this.arenaId === next) return next;
+    const time = WARM_TIME_IDS.includes(opts.time) ? opts.time : (this.arenaTime || 'sunset');
+    const festive = typeof opts.festive === 'boolean' ? opts.festive : false;
+    if (this.arena && this.arenaId === next && this.arenaTime === time && this.arenaFestive === festive) {
+      return next;
+    }
     if (this.arena) {
       this.arena.dispose();
       this.arena = null;
     }
-    this.arena = buildWarmArena(this.scene, next);
+    this.arena = buildWarmArena(this.scene, next, { time, festive });
     this.arenaId = next;
+    this.arenaTime = time;
+    this.arenaFestive = festive;
     return next;
   }
 
   getArena() {
     return this.arenaId;
+  }
+
+  getArenaState() {
+    return {
+      id: this.arenaId,
+      time: this.arenaTime,
+      festive: this.arenaFestive,
+      meta: this.arena?.meta || null,
+    };
+  }
+
+  /** 把技能事件传给背景环境，让彩带、蝴蝶、小鸟和小猫做出反应。 */
+  _pulseArena(kind, x = 0, z = 0, power = 1) {
+    if (this.arena && typeof this.arena.pulse === 'function') {
+      this.arena.pulse(kind, x, z, power);
+    }
   }
 
   resize() {
@@ -226,12 +295,38 @@ export class BattleScene {
     return null;
   }
 
+  _disposeNode(node) {
+    node.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : obj.material ? [obj.material] : [];
+      for (const m of mats) m.dispose?.();
+    });
+  }
+
+  _removeEntityVisual(ent) {
+    this.scene.remove(ent.model.root);
+    if (ent.ring) {
+      this.scene.remove(ent.ring);
+      ent.ring.material.dispose();
+    }
+    if (ent.brokenRing) {
+      this.scene.remove(ent.brokenRing);
+      ent.brokenRing.material.dispose();
+    }
+    if (ent.sectorGroup) {
+      this.scene.remove(ent.sectorGroup);
+      ent.sectorMat?.dispose?.();
+      ent.sectorLineMat?.dispose?.();
+    }
+    if (ent.aura) {
+      this.scene.remove(ent.aura.group);
+      this._disposeNode(ent.aura.group);
+    }
+  }
+
   clearEntities() {
     for (const ent of this.entities.values()) {
-      this.scene.remove(ent.model.root);
-      if (ent.ring) this.scene.remove(ent.ring);
-      if (ent.brokenRing) this.scene.remove(ent.brokenRing);
-      if (ent.sectorGroup) this.scene.remove(ent.sectorGroup);
+      this._removeEntityVisual(ent);
     }
     this.entities.clear();
     this.lockSnapPending = true;
@@ -246,6 +341,11 @@ export class BattleScene {
       p.mat.dispose();
     }
     this.particles = [];
+    for (const fx of this.timedFx) {
+      this.scene.remove(fx.obj);
+      this._disposeNode(fx.obj);
+    }
+    this.timedFx = [];
   }
 
   _createEntity(f) {
@@ -307,8 +407,124 @@ export class BattleScene {
       ent.sectorLineMat = lineMat;
       ent.sectorGroup.visible = false;
       this.scene.add(ent.sectorGroup);
+      this._createEntityAura(ent);
     }
     this.entities.set(ent.slot, ent);
+  }
+
+  /** 每个战斗单位常驻的特效容器：护盾、回血光环、蓄力气环，按状态淡入淡出。 */
+  _createEntityAura(ent) {
+    const group = new THREE.Group();
+    group.visible = false;
+    this.scene.add(group);
+    const aura = { group, guardW: 0, healW: 0, chargeW: 0, flash: 0 };
+
+    aura.shieldMat = shieldMaterial();
+    aura.shield = new THREE.Mesh(new THREE.SphereGeometry(0.98, 24, 16), aura.shieldMat);
+    aura.shield.position.y = 0.58;
+    aura.shield.scale.set(1, 0.96, 1);
+    aura.shield.renderOrder = 4;
+    group.add(aura.shield);
+
+    aura.guardRings = [];
+    const guardRingGeo = new THREE.TorusGeometry(0.88, 0.024, 5, 36);
+    for (let i = 0; i < 2; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#b6ecff',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const ring = new THREE.Mesh(guardRingGeo, mat);
+      ring.rotation.x = Math.PI / 2 + (i ? 0.65 : 0.25);
+      ring.position.y = 0.62 + i * 0.12;
+      ring.renderOrder = 4;
+      group.add(ring);
+      aura.guardRings.push({ mesh: ring, mat, phase: i * 2.1 });
+    }
+
+    aura.healRingMat = new THREE.MeshBasicMaterial({
+      color: '#9ef0b4',
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    aura.healRing = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.05, 6, 36), aura.healRingMat);
+    aura.healRing.rotation.x = Math.PI / 2;
+    aura.healRing.position.y = 0.09;
+    group.add(aura.healRing);
+
+    aura.healGlowMat = new THREE.MeshBasicMaterial({
+      color: '#8fe8a8',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    aura.healGlow = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 10), aura.healGlowMat);
+    aura.healGlow.position.y = 0.62;
+    aura.healGlow.scale.set(0.85, 1.05, 0.85);
+    group.add(aura.healGlow);
+
+    aura.plusSprites = [];
+    for (let i = 0; i < 6; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: plusTexture(),
+        color: '#aef5c2',
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        toneMapped: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.set(0.26, 0.26, 1);
+      group.add(sp);
+      aura.plusSprites.push({ sp, mat, phase: i / 6, side: (i % 2 ? 1 : -1) * (0.6 + (i % 3) * 0.35) });
+    }
+
+    aura.chargeRings = [];
+    for (let i = 0; i < 2; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i ? '#ffefb0' : '#ffc24a',
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(i ? 0.92 : 0.64, i ? 0.024 : 0.04, 5, 36), mat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.085 + i * 0.02;
+      ring.renderOrder = 3;
+      group.add(ring);
+      aura.chargeRings.push({ mesh: ring, mat, dir: i ? -1 : 1, base: i ? 0.92 : 0.64 });
+    }
+
+    aura.chargeSprites = [];
+    for (let i = 0; i < 8; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: sparkTexture(),
+        color: '#ffd77a',
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        toneMapped: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.set(0.22, 0.22, 1);
+      group.add(sp);
+      aura.chargeSprites.push({ sp, mat, phase: i / 8 });
+    }
+
+    ent.aura = aura;
   }
 
   applySnapshot(snap) {
@@ -320,12 +536,7 @@ export class BattleScene {
       for (const f of live) {
         let ent = this.entities.get(f.slot);
         if (!ent || ent.cat !== f.cat || ent.skin !== f.skin || ent.isDummy !== f.isDummy) {
-          if (ent) {
-            this.scene.remove(ent.model.root);
-            if (ent.ring) this.scene.remove(ent.ring);
-            if (ent.brokenRing) this.scene.remove(ent.brokenRing);
-            if (ent.sectorGroup) this.scene.remove(ent.sectorGroup);
-          }
+          if (ent) this._removeEntityVisual(ent);
           this._createEntity(f);
           ent = this.entities.get(f.slot);
         }
@@ -431,6 +642,157 @@ export class BattleScene {
     });
   }
 
+  _spawnTimedFx(obj, duration, onUpdate) {
+    this.scene.add(obj);
+    this.timedFx.push({
+      obj,
+      start: performance.now() / 1000,
+      duration,
+      onUpdate,
+    });
+  }
+
+  /** 弧形斩击光刃：普通攻击 / 蓄力重击。 */
+  _spawnSlash(x, z, yaw, opts = {}) {
+    const charged = Boolean(opts.charged);
+    const radius = opts.radius ?? (charged ? 1.35 : 1.02);
+    const arcs = opts.arcs ?? (charged ? 4 : 3);
+    const palette = charged
+      ? ['#fff6c8', '#ffcf58', '#ff8536', '#ffe38f']
+      : ['#fff8e2', '#ffd27a', '#ff9e5a'];
+    const group = new THREE.Group();
+    group.position.set(x, 0.74, z);
+    group.rotation.y = yaw;
+    const arcLen = Math.PI * 1.04;
+    const items = [];
+    for (let i = 0; i < arcs; i++) {
+      const pivot = new THREE.Group();
+      pivot.rotation.z = (i - (arcs - 1) / 2) * (charged ? 0.12 : 0.15);
+      const mat = new THREE.MeshBasicMaterial({
+        color: palette[i % palette.length],
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const tube = Math.max(0.028, (charged ? 0.085 : 0.06) - i * 0.012);
+      const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius + i * 0.13, tube, 5, 26, arcLen), mat);
+      mesh.rotation.x = Math.PI / 2;
+      mesh.position.y = i * 0.035;
+      mesh.renderOrder = 4;
+      pivot.add(mesh);
+      group.add(pivot);
+      items.push({ pivot, mat, baseOp: 0.95 - i * 0.14, phase: i * 0.15 });
+    }
+    group.scale.setScalar(0.8);
+    this._spawnTimedFx(group, charged ? 0.48 : 0.3, (p) => {
+      const ease = 1 - Math.pow(1 - p, 2.3);
+      group.scale.setScalar(0.82 + ease * (charged ? 0.56 : 0.36));
+      for (const it of items) {
+        it.pivot.rotation.y = -0.55 + ease * 1.3 + it.phase;
+        const fadeIn = p < 0.12 ? p / 0.12 : 1;
+        it.mat.opacity = it.baseOp * fadeIn * Math.pow(1 - p, 1.25);
+      }
+    });
+  }
+
+  /** 以角色为中心向外扩散的地面冲击波。 */
+  _spawnShockwave(x, z, radius, color, duration = 0.55, count = 2, y = 0.09) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    const rings = [];
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const mesh = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05 - i * 0.012, 5, 46), mat);
+      mesh.rotation.x = Math.PI / 2;
+      mesh.renderOrder = 3;
+      group.add(mesh);
+      rings.push({ mesh, mat, delay: i * 0.14 });
+    }
+    this._spawnTimedFx(group, duration, (p) => {
+      for (const r of rings) {
+        const lp = clamp((p - r.delay) / (1 - r.delay || 1), 0, 1);
+        const ease = 1 - Math.pow(1 - lp, 2.2);
+        r.mesh.scale.setScalar(Math.max(0.001, radius * (0.18 + 0.82 * ease)));
+        r.mat.opacity = lp <= 0 ? 0 : 0.78 * Math.pow(1 - lp, 1.5);
+      }
+    });
+  }
+
+  /** 向前方冲出的声波环（哈气）。 */
+  _spawnSonicBurst(x, z, yaw, radius, color) {
+    const group = new THREE.Group();
+    group.position.set(x, 0.74, z);
+    group.rotation.y = yaw;
+    const rings = [];
+    for (let i = 0; i < 3; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i === 1 ? '#f1d6ff' : color,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const mesh = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06 - i * 0.014, 5, 34), mat);
+      mesh.renderOrder = 4;
+      group.add(mesh);
+      rings.push({ mesh, mat, delay: i * 0.13 });
+    }
+    this._spawnTimedFx(group, 0.58, (p) => {
+      for (const r of rings) {
+        const lp = clamp((p - r.delay) / (1 - r.delay || 1), 0, 1);
+        r.mesh.position.z = 0.2 + lp * radius * 0.92;
+        r.mesh.scale.setScalar(0.42 + (1 - Math.pow(1 - lp, 2)) * 1.25);
+        r.mat.opacity = lp <= 0 ? 0 : 0.72 * Math.pow(1 - lp, 1.3);
+      }
+    });
+  }
+
+  /** 命中瞬间的高光爆闪。 */
+  _spawnImpact(x, y, z, color, size = 1, duration = 0.24) {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 9), mat);
+    mesh.position.set(x, y, z);
+    mesh.renderOrder = 4;
+    this._spawnTimedFx(mesh, duration, (p) => {
+      const ease = 1 - Math.pow(1 - p, 2.6);
+      mesh.scale.setScalar(size * (0.45 + ease * 1.45));
+      mat.opacity = 0.9 * Math.pow(1 - p, 1.7);
+    });
+  }
+
+  _spawnHealBurst(x, z, big = false) {
+    const color = '#9ef0b4';
+    this._spawnGroundRing(x, z, big ? 1.5 : 1.2, color, big ? 0.65 : 0.55, 0.58, 0.3);
+    this._spawnSparks(x, 0.7, z, '#b6f6c8', big ? 16 : 10, big ? 0.9 : 0.7);
+  }
+
+  _spawnChargeReleaseBurst(x, z, yaw) {
+    const radius = RULES.charged.radius;
+    this._spawnSlash(x, z, yaw, { charged: true, radius: 1.4, arcs: 4 });
+    this._spawnGroundRing(x, z, radius, '#ffd26e', 0.42, 0.55, 0.28);
+    this._spawnShockwave(x, z, radius * 0.82, '#ffcf63', 0.55, 2);
+    this._spawnImpact(x + Math.sin(yaw) * 0.7, 0.78, z + Math.cos(yaw) * 0.7, '#ffe7a6', 1.5, 0.34);
+    this._spawnSparks(x + Math.sin(yaw) * 0.5, 0.82, z + Math.cos(yaw) * 0.5, '#ffd77a', 26, 1.5);
+    this._pulseArena('chargeRelease', x, z, 1.4);
+  }
+
   _float(x, y, z, text, type = 'info') {
     if (typeof this.callbacks.onFloatText === 'function') {
       this.callbacks.onFloatText({ x, y, z, text, type });
@@ -448,16 +810,45 @@ export class BattleScene {
             ? this.entities.get(ev.slot)
             : null;
     switch (ev.type) {
+      case 'attackStart': {
+        const ent = this.entities.get(ev.slot);
+        if (ent) {
+          this._spawnSlash(ent.x, ent.z, ent.yaw, { charged: ev.kind === 'charged' });
+          this._spawnSparks(ent.x + Math.sin(ent.yaw) * 0.7, 0.82, ent.z + Math.cos(ent.yaw) * 0.7, '#ffe0a0', 7, 0.85);
+          this._spawnImpact(ent.x + Math.sin(ent.yaw) * 0.85, 0.76, ent.z + Math.cos(ent.yaw) * 0.85, '#fff0c4', 0.75, 0.22);
+          this._pulseArena('attack', ent.x, ent.z, 0.85);
+        }
+        break;
+      }
+      case 'guardStart': {
+        const ent = this.entities.get(ev.slot);
+        if (ent) {
+          this._spawnGroundRing(ent.x, ent.z, 1.18, '#b6ecff', 0.42, 0.55, 0.45);
+          this._spawnShockwave(ent.x, ent.z, 1.45, '#b6ecff', 0.38, 1, 0.12);
+          this._spawnSparks(ent.x, 0.72, ent.z, '#cdefff', 8, 0.55);
+          if (ent.aura) ent.aura.flash = 1;
+          this._pulseArena('guard', ent.x, ent.z, 0.8);
+        }
+        break;
+      }
       case 'hit': {
         const ent = targetEnt;
         if (ent) {
           ent.model.playHit?.(ev.boosted ? 1.2 : 1);
           const y = ent.isDummy ? 1.7 : 1.1;
           this._float(ent.x, y, ent.z, `-${ev.damage}`, ev.boosted ? 'boost' : 'damage');
-          this._spawnSparks(ent.x, ent.isDummy ? 1.3 : 0.78, ent.z, ev.boosted ? '#ffb24b' : '#fff5d0', ev.boosted ? 16 : 9, ev.kind === 'charged' ? 1.4 : 1);
-          this._spawnGroundRing(ent.x, ent.z, ev.kind === 'charged' ? 1.4 : 1.0, ev.boosted ? '#ffbf5d' : '#fff5da', 0.3, 0.5, 0.45);
+          const guarding = ent.state === 'guard';
+          const hitColor = guarding ? '#c2edff' : ev.boosted ? '#ffb24b' : ev.kind === 'charged' ? '#ffe08a' : '#fff5d0';
+          const power = ev.kind === 'charged' ? 1.45 : ev.boosted ? 1.15 : 1;
+          this._spawnSparks(ent.x, ent.isDummy ? 1.3 : 0.78, ent.z, hitColor, ev.boosted || ev.kind === 'charged' ? 18 : 10, power);
+          this._spawnImpact(ent.x, ent.isDummy ? 1.25 : 0.8, ent.z, hitColor, ev.kind === 'charged' ? 1.5 : ev.boosted ? 1.2 : 0.9, ev.kind === 'charged' ? 0.3 : 0.22);
+          this._spawnGroundRing(ent.x, ent.z, ev.kind === 'charged' ? 1.55 : 1.0, hitColor, 0.34, 0.58, 0.4);
+          if (ev.kind === 'charged' || ev.boosted) {
+            this._spawnShockwave(ent.x, ent.z, ev.kind === 'charged' ? 2.2 : 1.7, hitColor, 0.42, 1, 0.11);
+          }
+          this._pulseArena('hit', ent.x, ent.z, power);
           if (ev.target === this.localSlot) {
-            this.shake = Math.min(0.36, this.shake + (ev.kind === 'charged' ? 0.28 : 0.16));
+            this.shake = Math.min(0.4, this.shake + (ev.kind === 'charged' ? 0.3 : ev.boosted ? 0.2 : 0.16));
           }
         }
         break;
@@ -465,44 +856,103 @@ export class BattleScene {
       case 'perfectDefense': {
         const ent = this.entities.get(ev.defender);
         if (ent) {
-          this._spawnGroundRing(ent.x, ent.z, RULES.normal.radius * 1.1, '#ffe390', 0.55, 0.8, 0.3);
-          this._spawnSparks(ent.x, 0.82, ent.z, '#ffe59a', 18, 1.25);
+          const r = RULES.normal.radius * 1.1;
+          this._spawnGroundRing(ent.x, ent.z, r, '#ffe390', 0.58, 0.85, 0.28);
+          this._spawnGroundRing(ent.x, ent.z, r * 0.82, '#bdeeff', 0.45, 0.65, 0.4);
+          this._spawnShockwave(ent.x, ent.z, 2.15, '#ffe8a3', 0.5, 2);
+          this._spawnSparks(ent.x, 0.82, ent.z, '#ffe59a', 22, 1.3);
+          this._spawnImpact(ent.x, 0.76, ent.z, '#fff2c4', 1.25, 0.3);
           this._float(ent.x, 1.2, ent.z, '完美防御!', 'perfect');
+          if (ent.aura) ent.aura.flash = 1.35;
+          this.shake = Math.min(0.32, this.shake + 0.1);
+          this._pulseArena('guard', ent.x, ent.z, 1.25);
         }
         break;
       }
       case 'evaded': {
         const ent = targetEnt;
-        if (ent) this._float(ent.x, 1.13, ent.z, '闪避!', 'evade');
+        if (ent) {
+          this._float(ent.x, 1.13, ent.z, '闪避!', 'evade');
+          this._spawnGroundRing(ent.x, ent.z, 0.9, '#c7f2ff', 0.28, 0.35, 0.6);
+        }
         break;
       }
       case 'hiss': {
         const ent = this.entities.get(ev.slot);
         if (ent) {
           ent.model.playHiss?.();
-          this._spawnGroundRing(ent.x, ent.z, ev.radius, '#d5a1ff', 0.46, 0.58, 0.28);
-        }
-        if (ev.hit && ev.target !== null) {
-          const t = this.entities.get(ev.target);
-          if (t) this._float(t.x, 1.22, t.z, '破防!', 'broken');
+          this._spawnGroundRing(ent.x, ent.z, ev.radius, '#d5a1ff', 0.55, 0.62, 0.22);
+          this._spawnSonicBurst(ent.x, ent.z, ent.yaw, ev.radius, '#d5a1ff');
+          this._spawnShockwave(ent.x, ent.z, ev.radius * 0.9, '#c592ff', 0.56, 2, 0.1);
+          this._spawnSparks(ent.x + Math.sin(ent.yaw) * 0.55, 0.76, ent.z + Math.cos(ent.yaw) * 0.55, '#e4bdff', 16, 1.15);
+          this._pulseArena('hiss', ent.x, ent.z, 1.3);
+          if (ev.target !== null && ev.target !== undefined) {
+            const t = this.entities.get(ev.target);
+            if (t) {
+              this._spawnGroundRing(t.x, t.z, 1.1, '#b98cff', 0.42, 0.55, 0.35);
+            }
+            if (ev.hit) {
+              if (t) this._float(t.x, 1.22, t.z, '破防!', 'broken');
+            }
+          }
         }
         break;
       }
       case 'dodge': {
         this.ghostEntity(ev.slot, ev.toX, ev.toZ);
-        this._spawnGroundRing(ev.fromX, ev.fromZ, 1.0, '#b9f0ff', 0.3, 0.4, 0.5);
+        this._spawnGroundRing(ev.fromX, ev.fromZ, 1.0, '#b9f0ff', 0.32, 0.45, 0.5);
+        this._spawnSparks(ev.toX, 0.5, ev.toZ, '#c9f3ff', 7, 0.7);
+        this._pulseArena('dodge', ev.toX, ev.toZ, 0.7);
+        break;
+      }
+      case 'chargeStart': {
+        const ent = this.entities.get(ev.slot);
+        if (ent) {
+          this._spawnGroundRing(ent.x, ent.z, 1.05, '#ffd26e', 0.45, 0.6, 0.3);
+          this._spawnSparks(ent.x, 0.55, ent.z, '#ffe08f', 9, 0.55);
+          this._pulseArena('chargeStart', ent.x, ent.z, 0.9);
+        }
         break;
       }
       case 'chargeRelease': {
         const ent = this.entities.get(ev.slot);
         if (ent) {
-          this._spawnGroundRing(ent.x, ent.z, RULES.charged.radius, '#ffd26e', 0.34, 0.38, 0.35);
+          this._spawnChargeReleaseBurst(ent.x, ent.z, ent.yaw);
+          this.shake = Math.min(0.38, this.shake + 0.2);
+        }
+        break;
+      }
+      case 'chargeInterrupted': {
+        const ent = this.entities.get(ev.slot);
+        if (ent) {
+          this._spawnGroundRing(ent.x, ent.z, 0.95, '#ffb86b', 0.32, 0.5, 0.5);
+          this._spawnSparks(ent.x, 0.6, ent.z, '#ffc27a', 8, 0.7);
         }
         break;
       }
       case 'healStart': {
         const ent = this.entities.get(ev.slot);
-        if (ent) this._spawnGroundRing(ent.x, ent.z, 1.2, '#9ee9b5', 0.65, 0.45, 0.3);
+        if (ent) {
+          this._spawnHealBurst(ent.x, ent.z, false);
+          this._pulseArena('heal', ent.x, ent.z, 0.85);
+        }
+        break;
+      }
+      case 'healEnd': {
+        const ent = this.entities.get(ev.slot);
+        if (ent) {
+          this._spawnHealBurst(ent.x, ent.z, true);
+          this._spawnShockwave(ent.x, ent.z, 1.75, '#a6f2bd', 0.5, 1, 0.1);
+          this._pulseArena('heal', ent.x, ent.z, 1.15);
+        }
+        break;
+      }
+      case 'healInterrupted': {
+        const ent = this.entities.get(ev.slot);
+        if (ent) {
+          this._spawnGroundRing(ent.x, ent.z, 0.95, '#b9c9b8', 0.32, 0.45, 0.5);
+          this._spawnSparks(ent.x, 0.6, ent.z, '#c1d2c0', 6, 0.6);
+        }
         break;
       }
       case 'trainingReset': {
@@ -551,6 +1001,17 @@ export class BattleScene {
       p.mat.opacity = Math.pow(1 - t / p.life, 1.1);
       p.mat.size = 0.34 * (1 - 0.45 * (t / p.life));
     }
+    for (let i = this.timedFx.length - 1; i >= 0; i--) {
+      const f = this.timedFx[i];
+      const p = (now - f.start) / f.duration;
+      if (p >= 1) {
+        this.scene.remove(f.obj);
+        this._disposeNode(f.obj);
+        this.timedFx.splice(i, 1);
+      } else {
+        f.onUpdate?.(Math.max(0, p), dt);
+      }
+    }
   }
 
   _updateEntity(ent, dt, time) {
@@ -583,11 +1044,11 @@ export class BattleScene {
       });
     }
     if (!ent.isDummy) {
-      this._updateEntityRings(ent, time);
+      this._updateEntityRings(ent, time, dt);
     }
   }
 
-  _updateEntityRings(ent, time) {
+  _updateEntityRings(ent, time, dt = 0.016) {
     const ring = ent.ring;
     const mat = ring.material;
     let showRing = false;
@@ -658,6 +1119,88 @@ export class BattleScene {
       ent.sectorMat.uniforms.uTime.value = time;
       ent.sectorMat.uniforms.uProgress.value = clamp(ent.stateAgeMs / RULES.charged.maxChargeMs, 0, 1);
       ent.sectorLineMat.opacity = lineOp;
+    }
+    this._updateEntityAura(ent, time, dt);
+  }
+
+  /** 护盾、回血与蓄力的持续状态特效（挂在每个战斗单位身上，随状态平滑淡入淡出）。 */
+  _updateEntityAura(ent, time, dt) {
+    const aura = ent.aura;
+    if (!aura) return;
+    const isGuard = ent.state === 'guard';
+    const isHeal = ent.state === 'heal';
+    const isCharge = ent.state === 'fcharge';
+    aura.guardW = damp(aura.guardW, isGuard ? 1 : 0, isGuard ? 16 : 7, dt);
+    aura.healW = damp(aura.healW, isHeal ? 1 : 0, isHeal ? 10 : 6, dt);
+    aura.chargeW = damp(aura.chargeW, isCharge ? 1 : 0, isCharge ? 14 : 8, dt);
+    aura.flash = Math.max(0, aura.flash - dt * 2.6);
+    const visible = aura.guardW > 0.015 || aura.healW > 0.015 || aura.chargeW > 0.015;
+    aura.group.visible = visible;
+    if (!visible) return;
+    aura.group.position.set(ent.x, 0, ent.z);
+
+    // ---- 护盾 ----
+    const gw = clamp(aura.guardW + aura.flash * 0.35, 0, 1.6);
+    aura.shield.visible = gw > 0.01;
+    if (aura.shield.visible) {
+      const pulse = 1 + Math.sin(time * 6.2) * 0.025 + aura.flash * 0.1;
+      aura.shield.scale.set(pulse, 0.96 * pulse, pulse);
+      aura.shield.rotation.y = time * 0.5;
+      aura.shieldMat.uniforms.uOpacity.value = gw * (0.32 + 0.06 * Math.sin(time * 5.2));
+    }
+    for (const r of aura.guardRings) {
+      r.mesh.visible = gw > 0.01;
+      if (!r.mesh.visible) continue;
+      r.mesh.scale.setScalar(0.92 + 0.07 * Math.sin(time * 5 + r.phase) + aura.flash * 0.16);
+      r.mesh.rotation.z = time * (r.phase ? -1.1 : 1.3) + r.phase;
+      r.mesh.rotation.y = Math.sin(time * 1.6 + r.phase) * 0.4;
+      r.mat.opacity = gw * (0.55 + 0.2 * Math.sin(time * 6 + r.phase));
+    }
+
+    // ---- 回血 ----
+    const hw = aura.healW;
+    aura.healRing.visible = hw > 0.015;
+    if (aura.healRing.visible) {
+      aura.healRing.scale.setScalar(0.9 + 0.12 * Math.sin(time * 4.4));
+      aura.healRing.rotation.z = time * 0.8;
+      aura.healRingMat.opacity = hw * (0.55 + 0.15 * Math.sin(time * 6));
+      aura.healGlowMat.opacity = hw * (0.08 + 0.04 * Math.sin(time * 4.6));
+    }
+    for (let i = 0; i < aura.plusSprites.length; i++) {
+      const item = aura.plusSprites[i];
+      const loop = (time * 0.75 + item.phase) % 1;
+      const opacity = hw * Math.sin(loop * Math.PI);
+      item.mat.opacity = opacity * 0.92;
+      const rad = 0.35 + 0.22 * Math.sin(time * 1.7 + i * 1.3);
+      const ang = i * 1.05 + time * 0.65;
+      item.sp.position.set(
+        Math.cos(ang) * rad * item.side,
+        0.25 + loop * 1.25,
+        Math.sin(ang) * rad,
+      );
+      const sc = 0.18 + 0.12 * Math.sin(loop * Math.PI);
+      item.sp.scale.set(sc, sc, 1);
+    }
+
+    // ---- 蓄力 ----
+    const cw = aura.chargeW;
+    const ratio = clamp(ent.stateAgeMs / RULES.charged.maxChargeMs, 0, 1);
+    for (const r of aura.chargeRings) {
+      r.mesh.visible = cw > 0.015;
+      if (!r.mesh.visible) continue;
+      const targetScale = r.base + ratio * 0.32 + Math.sin(time * 9 * r.dir) * 0.05;
+      r.mesh.scale.setScalar(lerp(r.mesh.scale.x || r.base, targetScale, Math.min(1, dt * 10)));
+      r.mesh.rotation.z = time * (r.dir > 0 ? 2.8 : -2.2);
+      r.mat.opacity = cw * (0.36 + ratio * 0.46 + 0.1 * Math.sin(time * 11));
+    }
+    for (const item of aura.chargeSprites) {
+      const loop = (time * (0.8 + ratio * 0.7) + item.phase) % 1;
+      const ang = item.phase * Math.PI * 2 + time * 2.2;
+      const rad = 0.98 - loop * 0.62;
+      item.sp.position.set(Math.cos(ang) * rad, 0.12 + loop * 1.12, Math.sin(ang) * rad);
+      item.mat.opacity = cw * Math.sin(loop * Math.PI) * (0.55 + ratio * 0.45);
+      const sc = 0.16 + ratio * 0.14;
+      item.sp.scale.set(sc, sc, 1);
     }
   }
 
@@ -736,7 +1279,11 @@ export class BattleScene {
     }
     this._updateEffects(dt);
     this._updateCamera(dt);
-    this.scene.userData.arenaUpdate?.(dt, this.time);
+    if (this.arena && typeof this.arena.update === 'function') {
+      this.arena.update(dt, this.time, this.entities);
+    } else {
+      this.scene.userData.arenaUpdate?.(dt, this.time);
+    }
     this.renderer.render(this.scene, this.camera);
     this.raf = requestAnimationFrame(this._boundFrame);
   }

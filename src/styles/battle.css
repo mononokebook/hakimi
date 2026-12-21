@@ -345,7 +345,7 @@
   position: absolute;
   left: 24px;
   top: 74px;
-  z-index: 14;
+  z-index: 26;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -393,6 +393,38 @@
 
 .arena-switch:hover .arena-switch-arrow {
   transform: rotate(180deg);
+}
+
+.arena-switch.is-locked,
+.arena-switch:disabled {
+  cursor: default;
+  opacity: 0.86;
+}
+
+.arena-switch.is-locked:hover,
+.arena-switch:disabled:hover {
+  background: rgba(34, 18, 11, 0.72);
+  border-color: rgba(255, 190, 120, 0.42);
+}
+
+.arena-switch.is-locked:hover .arena-switch-arrow,
+.arena-switch:disabled:hover .arena-switch-arrow {
+  transform: none;
+}
+
+.arena-switch.is-locked:active,
+.arena-switch:disabled:active {
+  transform: none;
+}
+
+.arena-switch.is-locked .arena-switch-dot {
+  background: #b7a48f;
+  box-shadow: none;
+}
+
+.arena-switch.is-locked .arena-switch-arrow {
+  font-size: 11px;
+  opacity: 0.78;
 }
 
 .hud-bottom {

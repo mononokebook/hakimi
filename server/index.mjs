@@ -30,6 +30,28 @@ const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 const TICK_MS = 1000 / 60;
 const START_HISS_COOLDOWN = 0;
+const ARENA_IDS = ['football', 'basketball', 'grass', 'ring'];
+const ARENA_TIME_IDS = ['morning', 'noon', 'sunset'];
+const CHRISTMAS_EGG_CHANCE = 0.05;
+
+function randomArenaTime(prev = null) {
+  const pool = ARENA_TIME_IDS.filter((t) => t !== prev);
+  return pool[Math.floor(Math.random() * pool.length)] || ARENA_TIME_IDS[0];
+}
+
+function rollArenaMood(room, opts = {}) {
+  if (typeof opts.time === 'string' && ARENA_TIME_IDS.includes(opts.time)) {
+    room.arenaTime = opts.time;
+  } else {
+    room.arenaTime = randomArenaTime(room.arenaTime);
+  }
+  if (typeof opts.festive === 'boolean') {
+    room.arenaFestive = opts.festive;
+  } else {
+    room.arenaFestive = Math.random() < CHRISTMAS_EGG_CHANCE;
+  }
+  room.arenaRevision = (room.arenaRevision || 0) + 1;
+}
 
 /** @type {Map<string, any>} */
 const rooms = new Map();
@@ -89,11 +111,16 @@ function newSession(slot, client) {
 }
 
 function createRoom(code, mode = 'online') {
-  return {
+  const room = {
     id: `${mode}-${code ?? 'solo'}-${Math.random().toString(36).slice(2, 8)}`,
     mode,
     code,
     slots: [null, null],
+    hostSlot: 0,
+    arenaId: ARENA_IDS[Math.floor(Math.random() * ARENA_IDS.length)],
+    arenaTime: 'sunset',
+    arenaFestive: false,
+    arenaRevision: 0,
     phase: 'waiting',
     phaseEndAt: 0,
     fighters: null,
@@ -106,6 +133,8 @@ function createRoom(code, mode = 'online') {
     createdAt: Date.now(),
     closed: false,
   };
+  rollArenaMood(room);
+  return room;
 }
 
 function activeSessions(room) {
@@ -135,6 +164,11 @@ function buildSnapshot(room, client, now) {
     mode: room.mode,
     room: room.code,
     you: client.slot,
+    hostSlot: room.hostSlot ?? 0,
+    arenaId: room.arenaId || ARENA_IDS[0],
+    arenaTime: room.arenaTime || 'sunset',
+    arenaFestive: Boolean(room.arenaFestive),
+    arenaRevision: room.arenaRevision || 0,
     phase: room.phase,
     phaseRemainingMs: Math.round(phaseRemainingMs),
     serverNow: now,
@@ -166,6 +200,7 @@ function markDirty(room, now = Date.now()) {
 function startSelecting(room, now) {
   room.phase = 'selecting';
   room.phaseEndAt = now + RULES.selectMs;
+  rollArenaMood(room);
   room.fighters = null;
   room.winnerSlot = null;
   room.rematchVotes = null;
@@ -373,6 +408,30 @@ function handleInput(client, msg, now) {
   setFighterInput(f, msg, now);
 }
 
+function handleSetArena(client, msg, now) {
+  const room = client.room;
+  if (!room) return;
+  const hostSlot = room.hostSlot ?? 0;
+  if (client.slot !== hostSlot) {
+    sendError(client, 'NOT_HOST', '只有房主可以更换背景');
+    return;
+  }
+  const nextId = msg.arenaId ?? msg.id;
+  if (ARENA_IDS.includes(nextId)) room.arenaId = nextId;
+  rollArenaMood(room, {
+    time: msg.time,
+    festive: typeof msg.festive === 'boolean' ? msg.festive : undefined,
+  });
+  room.events.push({
+    type: 'arenaChanged',
+    arenaId: room.arenaId,
+    time: room.arenaTime,
+    festive: room.arenaFestive,
+    bySlot: client.slot,
+  });
+  markDirty(room, now);
+}
+
 function handlePlayerAction(client, msg, now) {
   const room = client.room;
   if (!room || room.phase !== 'playing') return;
@@ -464,6 +523,9 @@ function onMessage(client, raw, now) {
       break;
     case 'action':
       handlePlayerAction(client, msg, now);
+      break;
+    case 'setArena':
+      handleSetArena(client, msg, now);
       break;
     case 'leaveRoom':
       leaveCurrentRoom(client, true);

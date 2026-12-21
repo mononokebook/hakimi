@@ -4,6 +4,19 @@
 
 > 最新交互以本节为准；下面保留的早期竖屏/鼠标转视角记录属于历史迭代，已在 2026-12-21 被自动锁敌、横屏专用与设置面板取代。
 
+## 2026-12-21 追加：房主控背景 + 随机时段 + 5% 圣诞雪地彩蛋 + 战斗特效 + 环境互动
+
+- **服务端（`server/index.mjs`）**：新增 `ARENA_IDS`、`ARENA_TIME_IDS`、`CHRISTMAS_EGG_CHANCE=0.05`、`randomArenaTime`、`rollArenaMood`。房间新增 `hostSlot: 0`、随机 `arenaId`、随机 `arenaTime`、`arenaFestive` 与 `arenaRevision`；建房与重开选猫时重新随机时段和 5% 彩蛋；快照下发 `hostSlot/arenaId/arenaTime/arenaFestive/arenaRevision`。新增 `handleSetArena`（消息 `setArena`）：仅房主可调用，切换 `arenaId` 时随机时段并掷 5% 彩蛋，向全房广播 `arenaChanged`；非房主返回 `NOT_HOST` 与「只有房主可以更换背景」；同时保留可选 `time`/`festive` 供测试指定。
+- **客户端（`src/main.js`、`index.html`、样式）**：移除 `localStorage` 背景偏好与本地自动轮换，改为服务端 `arenaState` 驱动；新增 `isArenaHost()`、`arenaDisplayLabel()`、`syncArenaLabel()`、`maybeAnnounceFestive()`、`applyServerArena()`。战斗 HUD 左上角 `#btn-arena` 与准备弹层新 `#prep-arena-row`（`#btn-prep-arena` / `#prep-arena-name` / `#prep-arena-hint`）两处入口：房主可点并发送 `setArena`，客机禁用、带 🔒 与提示；`arenaChanged` 事件分别给房主/客机不同 toast（彩蛋带 🎄）。修复了准备弹层按钮被 `battle.css` 的 `position:absolute` 覆盖导致与标题重叠的问题（改用 `.prep-arena-row .arena-switch.prep-arena-btn` 高优先级覆盖）。
+- **随机时段（`src/three/warmArena.js`）**：新增 `WARM_TIMES`、`getTimeMeta`、`TIME_THEMES`、`resolveTimeTheme`，`buildWarmArena(scene,id,{time,festive})` 按 `morning` 日出 / `noon` 正午 / `sunset` 落日切换天空、云、远山、雾、半球光/主光/轮廓光与 keyPos；返回 `meta`（时段名、彩蛋标识、组合 label）与 `ambient`、`update(dt,time,entities)`、`pulse(kind,x,z,power)`；`makeBunting` 增加 `kick(strength)` 受冲击抖动。
+- **环境互动（`src/three/ambientLife.js`）**：每个赛场 8 只蝴蝶、4 只小鸟、2 只追逐打闹小猫 + 1 只玩毛线球小猫；玩家靠近（蝴蝶 1.9 / 小鸟 1.75 / 小猫 1.95）或技能 `pulse`（attack/guard/heal/hiss/chargeStart/chargeRelease/hit/dodge）触发蝴蝶惊飞、小鸟拍翅飞起、小猫加速蹦跳与毛线球弹动；彩带随冲击抖动。
+- **5% 圣诞雪地彩蛋（`src/three/christmasOverlay.js`）**：雪地平面、边缘薄霜、雪堆、雪人（煤球眼、胡萝卜鼻、红围巾、礼帽、树枝手）、5 个发光南瓜头（部分戴圣诞帽）、4 层圣诞树与金彩带/彩球/树顶星、树下 5 个礼物盒、21 颗闪烁彩灯串、260 片飘雪；由 `arenaFestive` 全房同步。
+- **战斗特效（`src/three/battleScene.js`）**：实体持续光环（防御护盾 Fresnel 球+双环、回血光环+6 个上浮加号、蓄力双环+8 个向心金粒）+ `timedFx` 事件特效（普通攻击 3/4 道弧形爪光、蓄力释放多层弧光+冲击环+爆闪、哈气声波拱环+地环、命中/完美防御/闪避爆闪与相机震动），接入 `attackStart/guardStart/hit/perfectDefense/evaded/hiss/dodge/chargeStart/chargeRelease/chargeInterrupted/healStart/healEnd/healInterrupted` 全部事件。
+- **服务端与联机同步验证**：`node test-artifacts/test-arena-sync.mjs` 通过——建房快照含 `hostSlot=0/arenaId/arenaTime/arenaFestive`；房主 `setArena` 后双方快照一致；客机调用被拒（`NOT_HOST` /「只有房主可以更换背景」）；24 次随机建房出现 morning/noon/sunset 三种时段且 `festive` 1/24；训练模式可切换。`node test-artifacts/test-online-arena-ui.mjs`（双 1440×900 无头浏览器）通过——准备弹层房主按钮可见可点、客机禁用带 🔒 且文案「只有房主可以更换背景」；准备阶段与战斗中房主切换背景后双方本地场景与标签完全一致（含一次随机到 🎄 的草地落日）。
+- **真实动作特效与环境互动验证**：`node test-artifacts/test-fx-live.mjs` 通过——训练场真实发送 `guard` / `heal` / `charge` / `attack` 动作，`guardW`、`healW`、`chargeW` 光环权重分别升至 0.55 / 0.39 / 0.50，蓄力释放产生 `timedFx=2`；`arena.pulse` 后蝴蝶 `scare=1.15`、小猫 `scare≈1.07`、小鸟进入飞行态；环境中 8 只蝴蝶、4 只小鸟、2 只小猫在小幅移动。慢放抓拍 `test-artifacts/probe-fx.mjs` 确认斩击、蓄力爆发、哈气拱环均可见。
+- **回归**：`npm run build` 通过；`node scripts/test-sim.mjs` 16/16 通过；`e2e-training.mjs`、`e2e-gameplay.mjs`、`e2e-flow.mjs`、`test-audio.mjs`、`e2e-mobile.mjs landscape` 全部 exit 0，无页面报错。
+- **截图人工核对**：`docs/screenshots/29-warm-football-morning.png`（足球场·日出）、`30-warm-basketball-noon.png`（篮球场·正午）、`31-warm-grass-sunset.png`（草地·落日）、`32-warm-ring-morning.png`（擂台·日出）、`33-warm-grass-christmas.png` / `34-warm-football-christmas.png`（圣诞雪地彩蛋：雪地、雪人、圣诞树、礼物盒、南瓜头、彩灯、飘雪）、`35-warm-mobile-christmas.png`（手机 844×390 横屏圣诞彩蛋）、`36-fx-guard.png`（真实格挡护盾）、`37-fx-heal.png`（真实回血光环与上浮加号）、`38-fx-charge.png`（真实蓄力双环+粒子+扇形）、`39-fx-attack-slash.png`、`40-fx-charge-release.png`、`41-fx-hiss.png`、`42-online-prep-host.png` / `43-online-prep-guest.png`（准备弹层房主/客机背景选择器）。护盾不透明度已由 0.46 调至 0.32，真实格挡截图中呈柔和金色球罩。
+
 ## 2026-12-21 追加：暖色调 + 四个战斗背景（足球场 / 篮球场 / 草地 / 擂台）
 
 - 新增 `src/three/warmArena.js`：四个程序化暖色夕阳赛场（`football` 足球场、`basketball` 篮球场、`grass` 草地、`ring` 擂台），含落日天空 shader、暖色云朵/远山、三点暖光、浮尘粒子与各自主题道具/动态（看台观众、球门球网、篮球架篮板篮筐篮网、金橡树/谷仓/风车、鸟居/灯笼/火盆/围绳）。

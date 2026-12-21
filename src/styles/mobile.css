@@ -361,6 +361,13 @@ body.is-touch[data-screen='result'] .audio-controls {
   gap: 6px;
   padding: 6px 10px;
   font-size: 10.5px;
+  max-width: 48vw;
+  white-space: nowrap;
+}
+
+.is-touch .arena-switch #arena-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .is-touch .float-text {
@@ -1195,6 +1202,20 @@ body.is-touch[data-screen='result'] .audio-controls {
   .overlay-players {
     min-height: 23px;
     margin-bottom: 5px;
+  }
+
+  .prep-arena-row {
+    margin-bottom: 6px;
+    gap: 3px;
+  }
+
+  .prep-arena-row .arena-switch.prep-arena-btn {
+    padding: 5px 12px;
+    font-size: 11px;
+  }
+
+  .prep-arena-hint {
+    font-size: 10px;
   }
 
   .overlay-hint {

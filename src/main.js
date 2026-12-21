@@ -14,7 +14,7 @@ import { AudioManager } from './audio.js';
 import { Net } from './net.js';
 import { MenuScene, SelectScene, ResultScene } from './three/showcaseScenes.js';
 import { BattleScene } from './three/battleScene.js';
-import { WARM_ARENA_IDS, getArenaMeta } from './three/warmArena.js';
+import { WARM_ARENA_IDS, WARM_TIME_IDS, getArenaMeta, getTimeMeta } from './three/warmArena.js';
 
 const $ = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -159,47 +159,81 @@ const battleScene = new BattleScene(battleCanvas, {
 const resultScene = new ResultScene($('result-canvas'));
 
 /* ----------------------------- 战斗背景切换 ----------------------------- */
-const ARENA_STORE_KEY = 'hakimi-arena-pref';
-let arenaAutoIndex = 0;
+// 背景由服务端统一管理并同步给全房：只有创建房间的房主（或训练模式本人）可以切换。
+// 每次切换 / 每局开始，服务端会随机抽取时段（日出 / 正午 / 落日），并有 5% 概率触发雪地圣诞节彩蛋。
+const arenaState = {
+  id: '',
+  time: 'sunset',
+  festive: false,
+  hostSlot: 0,
+  revision: -1,
+};
+let festiveToastRevision = -1;
 
-function readArenaPref() {
-  try {
-    const v = localStorage.getItem(ARENA_STORE_KEY);
-    return WARM_ARENA_IDS.includes(v) ? v : '';
-  } catch {
-    return '';
+function isArenaHost() {
+  return Boolean(lastState && lastState.you === (lastState.hostSlot ?? 0));
+}
+
+function arenaDisplayLabel(id = arenaState.id, time = arenaState.time, festive = arenaState.festive) {
+  const meta = getArenaMeta(id || WARM_ARENA_IDS[0]);
+  const tm = getTimeMeta(time);
+  return `${meta.name} · ${tm.name}${festive ? ' · 🎄圣诞雪地' : ''}`;
+}
+
+function syncArenaLabel() {
+  const host = isArenaHost();
+  const meta = getArenaMeta(arenaState.id || WARM_ARENA_IDS[0]);
+  const tm = getTimeMeta(arenaState.time);
+  const label = `背景 · ${meta.name} · ${tm.name}${arenaState.festive ? ' 🎄' : ''}`;
+  for (const el of [$('arena-name'), $('prep-arena-name')]) {
+    if (el) el.textContent = label;
+  }
+  for (const [btn, name] of [[$('btn-arena'), ''], [$('btn-prep-arena'), '准备阶段 ']]) {
+    if (!btn) continue;
+    btn.classList.toggle('is-locked', !host);
+    btn.disabled = !host;
+    btn.title = host
+      ? `${name}切换背景（房主专属；时段随机，5% 概率出现圣诞雪地彩蛋）`
+      : '只有房主可以更换背景';
+    btn.setAttribute('aria-label', host ? '切换战斗背景' : '背景由房主控制');
+    const arrow = btn.querySelector('.arena-switch-arrow');
+    if (arrow) arrow.textContent = host ? '↻' : '🔒';
+  }
+  const hint = $('prep-arena-hint');
+  if (hint) {
+    hint.textContent = host
+      ? '你是房主，点击背景可随时切换（时段随机，5% 概率出现圣诞彩蛋）'
+      : '只有房主可以更换背景';
   }
 }
 
-function saveArenaPref(id) {
-  try {
-    localStorage.setItem(ARENA_STORE_KEY, id);
-  } catch {
-    /* localStorage 不可用时仅本次会话生效 */
+function maybeAnnounceFestive(snap) {
+  if (!snap || !snap.arenaFestive) return;
+  if (Array.isArray(snap.events) && snap.events.some((e) => e.type === 'arenaChanged')) return;
+  const rev = snap.arenaRevision ?? 0;
+  const battleLike = snap.phase === 'prep' || snap.phase === 'countdown' || snap.phase === 'playing';
+  if (battleLike && currentScreen === 'battle' && festiveToastRevision !== rev) {
+    festiveToastRevision = rev;
+    showToast('🎄 5% 彩蛋触发：雪地圣诞节降临赛场！', 'good', 3200);
   }
 }
 
-function syncArenaLabel(id) {
-  const el = $('arena-name');
-  if (el) el.textContent = `背景 · ${getArenaMeta(id).name}`;
+function applyServerArena(snap, { announce = false } = {}) {
+  if (!snap) return;
+  const id = WARM_ARENA_IDS.includes(snap.arenaId) ? snap.arenaId : WARM_ARENA_IDS[0];
+  const time = WARM_TIME_IDS.includes(snap.arenaTime) ? snap.arenaTime : 'sunset';
+  const festive = Boolean(snap.arenaFestive);
+  arenaState.id = id;
+  arenaState.time = time;
+  arenaState.festive = festive;
+  arenaState.hostSlot = snap.hostSlot ?? 0;
+  arenaState.revision = snap.arenaRevision ?? 0;
+  battleScene.setArena(id, { time, festive });
+  syncArenaLabel();
+  if (announce) maybeAnnounceFestive(snap);
 }
 
-function applyArena(id) {
-  const next = battleScene.setArena(id);
-  syncArenaLabel(next);
-  return next;
-}
-
-// 未手动选择时，每场战斗依次轮换四个暖色背景；手动选择后记住偏好。
-function pickArenaForBattle() {
-  const pref = readArenaPref();
-  if (pref) return pref;
-  const id = WARM_ARENA_IDS[arenaAutoIndex % WARM_ARENA_IDS.length];
-  arenaAutoIndex += 1;
-  return id;
-}
-
-syncArenaLabel(battleScene.getArena());
+syncArenaLabel();
 
 /* ------------------------------- 小工具 ------------------------------- */
 function showToast(message, type = 'info', duration = 2600) {
@@ -270,7 +304,7 @@ function showScreen(name) {
   resultScene.setActive(name === 'result');
   if (name === 'select') selectScene.resize();
   if (name === 'battle') {
-    if (prevScreen !== 'battle') applyArena(pickArenaForBattle());
+    if (lastState) applyServerArena(lastState, { announce: prevScreen !== 'battle' });
     battleScene.resize();
   }
   if (name === 'result') resultScene.resize();
@@ -429,6 +463,8 @@ function updateSelectionUi(snap) {
     showPrepOverlay(snap, me, other);
   } else {
     selectOverlay.hidden = true;
+    const prepArenaRow = $('prep-arena-row');
+    if (prepArenaRow) prepArenaRow.hidden = true;
   }
 }
 
@@ -440,6 +476,8 @@ function showWaitingOverlay(snap) {
   overlayRoomEl.hidden = false;
   $('overlay-room-code').textContent = snap.room || '';
   overlayPlayers.innerHTML = `<span class="overlay-player"><i></i>你 · 已加入房间</span>`;
+  const prepArenaRow = $('prep-arena-row');
+  if (prepArenaRow) prepArenaRow.hidden = true;
   btnEnterBattle.hidden = true;
   overlayHint.textContent = '房间号相同的两位玩家会进入同一个房间。';
 }
@@ -464,6 +502,9 @@ function showPrepOverlay(snap, me, other) {
   if (isTraining) {
     overlayPlayers.innerHTML = `<span class="overlay-player is-ready"><i></i>你 · ${CATS[me?.cat]?.name || '猫猫'} 已就位</span>`;
   }
+  const prepArenaRow = $('prep-arena-row');
+  if (prepArenaRow) prepArenaRow.hidden = false;
+  syncArenaLabel();
   btnEnterBattle.hidden = false;
   btnEnterBattle.disabled = Boolean(me?.ready);
   btnEnterBattle.innerHTML = isTraining ? '进入训练场 <span aria-hidden="true">→</span>' : '进入战斗 <span aria-hidden="true">→</span>';
@@ -983,6 +1024,15 @@ function handleEvents(events, snap) {
         // ignore
       }
     }
+    if (ev.type === 'arenaChanged') {
+      const label = arenaDisplayLabel(ev.arenaId, ev.time, ev.festive);
+      festiveToastRevision = snap.arenaRevision ?? 0;
+      if (ev.bySlot === snap.you) {
+        showToast(`${ev.festive ? '🎄 ' : ''}背景已切换：${label}`, 'good', 2200);
+      } else {
+        showToast(`${ev.festive ? '🎄 ' : ''}房主切换了背景：${label}`, 'info', 2200);
+      }
+    }
     if (ev.type === 'trainingReset') {
       clearFloatLayer();
       needCameraReset = true;
@@ -1006,6 +1056,7 @@ function onState(snap) {
   const phase = snap.phase;
   const me = getMe(snap);
   const other = getOther(snap);
+  applyServerArena(snap, { announce: currentScreen === 'battle' || phase !== 'selecting' });
 
   if (phase === 'waiting' || phase === 'selecting') {
     if (currentScreen !== 'select') showSelectScreen();
@@ -1393,14 +1444,19 @@ function bindUi() {
   });
 
   $('btn-battle-leave').addEventListener('click', requestLeaveRoom);
-  $('btn-arena')?.addEventListener('click', () => {
-    const cur = battleScene.getArena();
+  const onArenaSwitchClick = () => {
+    if (!lastState || !roomActive) return;
+    if (!isArenaHost()) {
+      showToast('只有房主可以更换背景', 'info', 1700);
+      return;
+    }
+    const cur = arenaState.id || battleScene.getArena();
     const idx = WARM_ARENA_IDS.indexOf(cur);
     const next = WARM_ARENA_IDS[(idx + 1) % WARM_ARENA_IDS.length];
-    saveArenaPref(next);
-    applyArena(next);
-    showToast(`背景已切换：${getArenaMeta(next).name}`, 'good', 1400);
-  });
+    net.send({ type: 'setArena', arenaId: next });
+  };
+  $('btn-arena')?.addEventListener('click', onArenaSwitchClick);
+  $('btn-prep-arena')?.addEventListener('click', onArenaSwitchClick);
   $('btn-training-reset').addEventListener('click', () => {
     if (lastState?.mode === 'training' && lastState.phase === 'playing') net.send({ type: 'resetTraining' });
   });
@@ -1484,6 +1540,8 @@ function init() {
     scenes: { menuScene, selectScene, battleScene, resultScene },
     getState: () => lastState,
     getScreen: () => currentScreen,
+    getArena: () => ({ ...arenaState, isHost: isArenaHost() }),
+    getLocalArena: () => battleScene.getArenaState(),
     isTouch,
     getSettings: () => ({
       volume: audio.volume,

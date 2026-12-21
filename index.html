@@ -168,6 +168,14 @@
             <p id="overlay-text">把房间号告诉朋友，输入相同号码即可加入。</p>
             <div class="overlay-room"><span>房间号</span><strong id="overlay-room-code">1234</strong><button id="btn-overlay-copy" type="button">复制</button></div>
             <div class="overlay-players" id="overlay-players"></div>
+            <div id="prep-arena-row" class="prep-arena-row" hidden>
+              <button id="btn-prep-arena" class="arena-switch prep-arena-btn" type="button" aria-label="切换战斗背景">
+                <span class="arena-switch-dot" aria-hidden="true"></span>
+                <span id="prep-arena-name">背景 · 足球场</span>
+                <span class="arena-switch-arrow" aria-hidden="true">↻</span>
+              </button>
+              <span id="prep-arena-hint" class="prep-arena-hint"></span>
+            </div>
             <button id="btn-enter-battle" class="btn btn-primary" type="button" hidden>进入战斗 <span aria-hidden="true">→</span></button>
             <p class="overlay-hint" id="overlay-hint"></p>
             <button id="btn-overlay-leave" class="soft-btn overlay-leave" type="button">离开房间</button>

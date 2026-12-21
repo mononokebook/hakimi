@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { RULES } from '../../shared/gameConfig.js';
 import { canvasTex, addGlow } from './cityKit.js';
+import { createAmbientLife } from './ambientLife.js';
+import { createChristmasOverlay } from './christmasOverlay.js';
 
 /**
  * 暖色调战斗场景：足球场 / 篮球场 / 草地 / 擂台。
@@ -18,6 +20,77 @@ export const WARM_ARENA_IDS = WARM_ARENAS.map((a) => a.id);
 
 export function getArenaMeta(id) {
   return WARM_ARENAS.find((a) => a.id === id) || WARM_ARENAS[0];
+}
+
+/** 背景随机时段：日出 / 正午 / 落日。 */
+export const WARM_TIMES = [
+  { id: 'morning', name: '日出', en: 'SUNRISE' },
+  { id: 'noon', name: '正午', en: 'HIGH NOON' },
+  { id: 'sunset', name: '落日', en: 'SUNSET' },
+];
+export const WARM_TIME_IDS = WARM_TIMES.map((t) => t.id);
+
+export function getTimeMeta(id) {
+  return WARM_TIMES.find((t) => t.id === id) || WARM_TIMES[WARM_TIMES.length - 1];
+}
+
+/**
+ * 日出与正午的主题配色；落日沿用各场景原本的暖橙落日配色。
+ * 每个时段都有独立的天空、太阳位置、云色、远山、雾和灯光参数。
+ */
+const TIME_THEMES = {
+  morning: {
+    sky: { top: '#8cb6dc', mid: '#ffd2a8', bottom: '#fff0dc' },
+    sun: { pos: [-27, 6.4, 54], size: 7.2, color: '#fff7da', halo: '#ffb07c', strength: 0.72 },
+    clouds: ['#fff1e4', '#ffe1ce', '#fff6ee', '#ffd9c6'],
+    hills: ['#b79d82', '#a5896f', '#c9ad8e', '#967b62', '#bd9f82'],
+    fog: { color: '#f2deca', near: 34, far: 116 },
+    lights: {
+      sky: '#ffe1ca',
+      ground: '#604334',
+      hemi: 1.32,
+      key: '#ffe6c8',
+      keyI: 2.0,
+      rim: '#ffae80',
+      rimI: 0.58,
+      fill: '#ffd8bc',
+      fillI: 0.86,
+      point: '#ffe9d2',
+      pointI: 44,
+    },
+    keyPos: [-13, 8.0, 9],
+    moteColors: ['#fff1d8', '#ffd7a6'],
+    moteOpacity: 0.52,
+  },
+  noon: {
+    sky: { top: '#4a9ce0', mid: '#98d2f6', bottom: '#e6f6ef' },
+    sun: { pos: [2, 30, 44], size: 5.4, color: '#fffdf0', halo: '#fff0b8', strength: 0.62 },
+    clouds: ['#ffffff', '#f5fbff', '#edf6ff', '#fffdf8'],
+    hills: ['#86a962', '#779e5b', '#9cb975', '#6c9354', '#90ae6b'],
+    fog: { color: '#d7edf6', near: 44, far: 138 },
+    lights: {
+      sky: '#e7f4ff',
+      ground: '#6f6548',
+      hemi: 1.42,
+      key: '#fff9e9',
+      keyI: 2.62,
+      rim: '#ffe8c2',
+      rimI: 0.5,
+      fill: '#ddefff',
+      fillI: 0.88,
+      point: '#fffaf0',
+      pointI: 40,
+    },
+    keyPos: [2, 19, 4],
+    moteColors: ['#ffffff', '#fff4c8'],
+    moteOpacity: 0.42,
+  },
+};
+
+const CHRISTMAS_CHANCE = 0.05;
+
+function resolveTimeTheme(arenaTime) {
+  return TIME_THEMES[arenaTime] || null;
 }
 
 const FONT = '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
@@ -1011,12 +1084,21 @@ export function makeBunting({ a, b, colors, count = 12, sag = 0.8, flagW = 0.42,
     group.add(pivot);
     flags.push({ pivot, phase: i * 0.9 + t * 3.1 });
   }
+  let kickBoost = 0;
   return {
     group,
+    /** 受到技能气浪 / 互动冲击时彩带抖得更欢。 */
+    kick(strength = 1) {
+      kickBoost = Math.min(2.2, kickBoost + strength);
+    },
     update(time) {
+      const boost = kickBoost;
+      kickBoost = Math.max(0, kickBoost - 0.045);
+      const amp = 0.085 + boost * 0.2;
       for (const f of flags) {
-        f.pivot.rotation.z = Math.sin(time * 1.7 + f.phase) * 0.085;
-        f.pivot.rotation.x = Math.cos(time * 1.3 + f.phase * 1.3) * 0.05;
+        const flutter = Math.sin(time * (1.7 + boost * 6.5) + f.phase);
+        f.pivot.rotation.z = flutter * amp + Math.sin(time * 12 + f.phase * 2) * 0.09 * boost;
+        f.pivot.rotation.x = Math.cos(time * 1.3 + f.phase * 1.3) * 0.05 + boost * 0.16 * Math.cos(time * 9 + f.phase);
       }
     },
   };
@@ -1659,10 +1741,13 @@ function buildFootball(root, kit, fx) {
   const rngLocal = rng(4101);
   const halfW = RULES.arenaHalfW;
   const halfD = RULES.arenaHalfD;
-  const sun = { pos: [-14, 14, 58], size: 5.4, color: '#fff0c2', halo: '#ffab63' };
-  const sky = buildSky(root, { top: '#e3844f', mid: '#ffbc76', bottom: '#ffe5b4', sun });
-  addClouds(root, fx, rngLocal, ['#ffe2bd', '#ffd2a6', '#ffc795', '#ffe9cd'], 8, 54, [14, 24]);
-  addHills(root, rngLocal, ['#c8875c', '#b97a54', '#d09c67', '#aa7250', '#c58c5a'], { count: 15, radius: [36, 48], minH: 5, maxH: 10 });
+  const th = fx.timeTheme;
+  const sun = th ? { ...th.sun, pos: th.sun.pos.slice() } : { pos: [-14, 14, 58], size: 5.4, color: '#fff0c2', halo: '#ffab63' };
+  const sky = th
+    ? buildSky(root, { ...th.sky, sun })
+    : buildSky(root, { top: '#e3844f', mid: '#ffbc76', bottom: '#ffe5b4', sun });
+  addClouds(root, fx, rngLocal, th ? th.clouds : ['#ffe2bd', '#ffd2a6', '#ffc795', '#ffe9cd'], 8, 54, [14, 24]);
+  addHills(root, rngLocal, th ? th.hills : ['#c8875c', '#b97a54', '#d09c67', '#aa7250', '#c58c5a'], { count: 15, radius: [36, 48], minH: 5, maxH: 10 });
 
   // 远处暖土 + 塑胶跑道外圈
   const outer = new THREE.Mesh(
@@ -1946,7 +2031,7 @@ function buildFootball(root, kit, fx) {
     root.add(bp);
   }
 
-  addWarmLights(root, {
+  const footballLights = {
     sky: '#ffd8a6',
     ground: '#683923',
     hemi: 1.08,
@@ -1960,21 +2045,25 @@ function buildFootball(root, kit, fx) {
     point: '#ffe2b4',
     pointI: 58,
     pointPos: [0.4, 7.6, -1.0],
-  });
+  };
+  fx.lights = addWarmLights(root, th ? { ...footballLights, ...th.lights, keyPos: th.keyPos } : footballLights);
   addMotes(root, fx, { color: '#ffe7b6', count: 44, halfX: 16, halfZ: 11, yMin: 0.5, yMax: 5.4, size: 0.15, rise: 0.09, drift: 0.55, opacity: 0.62, seed: 121 });
   addMotes(root, fx, { color: '#ffc87a', count: 26, halfX: 15, halfZ: 10, yMin: 0.8, yMax: 4.5, size: 0.12, rise: 0.06, drift: 0.4, opacity: 0.5, seed: 122 });
 
-  return { field, sky, fog: { color: '#f2bd82', near: 32, far: 96 } };
+  return { field, sky, fog: th ? { ...th.fog } : { color: '#f2bd82', near: 32, far: 96 } };
 }
 
 function buildBasketball(root, kit, fx) {
   const rngLocal = rng(5202);
   const halfW = RULES.arenaHalfW;
   const halfD = RULES.arenaHalfD;
-  const sun = { pos: [15, 12.5, 57], size: 5.8, color: '#fff0c4', halo: '#ffa662' };
-  const sky = buildSky(root, { top: '#dd7653', mid: '#ffaf6c', bottom: '#ffe1ad', sun });
-  addClouds(root, fx, rngLocal, ['#ffd9b4', '#ffc9a2', '#ffe7ca', '#ffbf96'], 8, 54, [14, 24]);
-  addHills(root, rngLocal, ['#c5845b', '#b5754f', '#d29968', '#a86a4a', '#c48a5c'], { count: 14, radius: [38, 48], minH: 4, maxH: 8 });
+  const th = fx.timeTheme;
+  const sun = th ? { ...th.sun, pos: th.sun.pos.slice() } : { pos: [15, 12.5, 57], size: 5.8, color: '#fff0c4', halo: '#ffa662' };
+  const sky = th
+    ? buildSky(root, { ...th.sky, sun })
+    : buildSky(root, { top: '#dd7653', mid: '#ffaf6c', bottom: '#ffe1ad', sun });
+  addClouds(root, fx, rngLocal, th ? th.clouds : ['#ffd9b4', '#ffc9a2', '#ffe7ca', '#ffbf96'], 8, 54, [14, 24]);
+  addHills(root, rngLocal, th ? th.hills : ['#c5845b', '#b5754f', '#d29968', '#a86a4a', '#c48a5c'], { count: 14, radius: [38, 48], minH: 4, maxH: 8 });
 
   // 远景暖色街区
   addWarmCity(root, kit, rngLocal, {
@@ -2311,7 +2400,7 @@ function buildBasketball(root, kit, fx) {
     root.add(sf);
   }
 
-  addWarmLights(root, {
+  const basketballLights = {
     sky: '#ffd4a0',
     ground: '#683820',
     hemi: 1.08,
@@ -2325,21 +2414,25 @@ function buildBasketball(root, kit, fx) {
     point: '#ffe2b6',
     pointI: 58,
     pointPos: [-0.3, 7.6, -1.0],
-  });
+  };
+  fx.lights = addWarmLights(root, th ? { ...basketballLights, ...th.lights, keyPos: th.keyPos } : basketballLights);
   addMotes(root, fx, { color: '#ffe8bb', count: 42, halfX: 16, halfZ: 11, yMin: 0.5, yMax: 5.0, size: 0.14, rise: 0.08, drift: 0.5, opacity: 0.58, seed: 221 });
   addMotes(root, fx, { color: '#ffc77a', count: 24, halfX: 15, halfZ: 10, yMin: 0.8, yMax: 4.2, size: 0.11, rise: 0.06, drift: 0.4, opacity: 0.48, seed: 222 });
 
-  return { field, sky, fog: { color: '#f0ba8b', near: 33, far: 96 } };
+  return { field, sky, fog: th ? { ...th.fog } : { color: '#f0ba8b', near: 33, far: 96 } };
 }
 
 function buildGrass(root, kit, fx) {
   const rngLocal = rng(6303);
   const halfW = RULES.arenaHalfW;
   const halfD = RULES.arenaHalfD;
-  const sun = { pos: [-7, 10.5, 54], size: 6.4, color: '#fff0c2', halo: '#ffb078' };
-  const sky = buildSky(root, { top: '#eb9a72', mid: '#ffc692', bottom: '#ffeac5', sun });
-  addClouds(root, fx, rngLocal, ['#ffe7cc', '#ffd4b0', '#ffc49e', '#fff0dc'], 10, 52, [12, 24]);
-  addHills(root, rngLocal, ['#bca155', '#cda85f', '#ab8f4c', '#d59e6b', '#bc825b', '#c89661'], { count: 16, radius: [31, 47], minH: 5, maxH: 12 });
+  const th = fx.timeTheme;
+  const sun = th ? { ...th.sun, pos: th.sun.pos.slice() } : { pos: [-7, 10.5, 54], size: 6.4, color: '#fff0c2', halo: '#ffb078' };
+  const sky = th
+    ? buildSky(root, { ...th.sky, sun })
+    : buildSky(root, { top: '#eb9a72', mid: '#ffc692', bottom: '#ffeac5', sun });
+  addClouds(root, fx, rngLocal, th ? th.clouds : ['#ffe7cc', '#ffd4b0', '#ffc49e', '#fff0dc'], 10, 52, [12, 24]);
+  addHills(root, rngLocal, th ? th.hills : ['#bca155', '#cda85f', '#ab8f4c', '#d59e6b', '#bc825b', '#c89661'], { count: 16, radius: [31, 47], minH: 5, maxH: 12 });
 
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: '#9a8b45', roughness: 1 }));
   outer.rotation.x = -Math.PI / 2;
@@ -2664,7 +2757,7 @@ function buildGrass(root, kit, fx) {
     swingPivot.rotation.x = Math.sin(time * 1.35) * 0.1;
   });
 
-  addWarmLights(root, {
+  const grassLights = {
     sky: '#ffd6a4',
     ground: '#61452a',
     hemi: 1.1,
@@ -2678,21 +2771,25 @@ function buildGrass(root, kit, fx) {
     point: '#ffe2b6',
     pointI: 58,
     pointPos: [0.2, 7.6, -1.0],
-  });
+  };
+  fx.lights = addWarmLights(root, th ? { ...grassLights, ...th.lights, keyPos: th.keyPos } : grassLights);
   addMotes(root, fx, { color: '#fff1cf', count: 48, halfX: 16, halfZ: 11, yMin: 0.4, yMax: 5.6, size: 0.13, rise: 0.1, drift: 0.75, opacity: 0.64, seed: 321 });
   addMotes(root, fx, { color: '#ffd27a', count: 34, halfX: 16, halfZ: 11, yMin: 0.3, yMax: 4.8, size: 0.12, rise: 0.08, drift: 0.65, opacity: 0.56, seed: 322 });
 
-  return { field, sky, fog: { color: '#f2c79b', near: 30, far: 94 } };
+  return { field, sky, fog: th ? { ...th.fog } : { color: '#f2c79b', near: 30, far: 94 } };
 }
 
 function buildRing(root, kit, fx) {
   const rngLocal = rng(7404);
   const halfW = RULES.arenaHalfW;
   const halfD = RULES.arenaHalfD;
-  const sun = { pos: [0, 10.5, 56], size: 7.2, color: '#ffe6ac', halo: '#ff9a52', strength: 0.6 };
-  const sky = buildSky(root, { top: '#c95943', mid: '#ff9e5c', bottom: '#ffd38d', sun });
-  addClouds(root, fx, rngLocal, ['#ffcfae', '#ffbf98', '#ffe0c2', '#ffb08a'], 7, 54, [13, 23]);
-  addHills(root, rngLocal, ['#9c5946', '#aa644f', '#8c4d3f', '#b66e51'], { count: 14, radius: [36, 48], minH: 5, maxH: 11 });
+  const th = fx.timeTheme;
+  const sun = th ? { ...th.sun, pos: th.sun.pos.slice() } : { pos: [0, 10.5, 56], size: 7.2, color: '#ffe6ac', halo: '#ff9a52', strength: 0.6 };
+  const sky = th
+    ? buildSky(root, { ...th.sky, sun })
+    : buildSky(root, { top: '#c95943', mid: '#ff9e5c', bottom: '#ffd38d', sun });
+  addClouds(root, fx, rngLocal, th ? th.clouds : ['#ffcfae', '#ffbf98', '#ffe0c2', '#ffb08a'], 7, 54, [13, 23]);
+  addHills(root, rngLocal, th ? th.hills : ['#9c5946', '#aa644f', '#8c4d3f', '#b66e51'], { count: 14, radius: [36, 48], minH: 5, maxH: 11 });
 
   const outer = new THREE.Mesh(new THREE.PlaneGeometry(190, 190), new THREE.MeshStandardMaterial({ color: '#693a2b', roughness: 1 }));
   outer.rotation.x = -Math.PI / 2;
@@ -3073,7 +3170,7 @@ function buildRing(root, kit, fx) {
     root.add(t);
   });
 
-  addWarmLights(root, {
+  const ringLights = {
     sky: '#ffc18e',
     ground: '#4d261a',
     hemi: 1.06,
@@ -3087,11 +3184,12 @@ function buildRing(root, kit, fx) {
     point: '#ffe0b2',
     pointI: 62,
     pointPos: [0.2, 7.4, -1.2],
-  });
+  };
+  fx.lights = addWarmLights(root, th ? { ...ringLights, ...th.lights, keyPos: th.keyPos } : ringLights);
   addMotes(root, fx, { color: '#ffb45c', count: 38, halfX: 16, halfZ: 11, yMin: 0.2, yMax: 4.2, size: 0.1, rise: 0.32, drift: 0.45, opacity: 0.62, additive: true, seed: 421 });
   addMotes(root, fx, { color: '#ffe0a0', count: 26, halfX: 15, halfZ: 10, yMin: 0.4, yMax: 4.6, size: 0.09, rise: 0.22, drift: 0.4, opacity: 0.55, additive: true, seed: 422 });
 
-  return { field, sky, fog: { color: '#e79b69', near: 29, far: 90 } };
+  return { field, sky, fog: th ? { ...th.fog } : { color: '#e79b69', near: 29, far: 90 } };
 }
 
 const BUILDERS = {
@@ -3119,8 +3217,11 @@ function disposeObject(root, ownedTextures) {
   });
 }
 
-export function buildWarmArena(scene, id) {
+export function buildWarmArena(scene, id, opts = {}) {
   const arenaId = WARM_ARENA_IDS.includes(id) ? id : WARM_ARENA_IDS[0];
+  const timeId = WARM_TIME_IDS.includes(opts.time) ? opts.time : 'sunset';
+  const festive = typeof opts.festive === 'boolean' ? opts.festive : false;
+  const timeMeta = getTimeMeta(timeId);
   const root = new THREE.Group();
   root.name = `warm-arena-${arenaId}`;
   const ownedTextures = [];
@@ -3131,13 +3232,36 @@ export function buildWarmArena(scene, id) {
       return t;
     },
   };
-  const fx = { buntings: [], clouds: [], motes: [], updaters: [] };
+  const fx = {
+    buntings: [],
+    clouds: [],
+    motes: [],
+    updaters: [],
+    timeId,
+    timeTheme: resolveTimeTheme(timeId),
+    festive,
+    lights: null,
+  };
   const builder = BUILDERS[arenaId] || buildFootball;
   const info = builder(root, kit, fx);
+
+  // 环境互动层：蝴蝶、小鸟、玩耍的小猫（受技能与靠近影响）
+  const ambient = createAmbientLife(root, { arenaId, timeId, festive });
+  // 5% 彩蛋：雪地圣诞装饰叠层
+  let christmas = null;
+  if (festive) {
+    christmas = createChristmasOverlay(root, {
+      kit,
+      halfW: RULES.arenaHalfW,
+      halfD: RULES.arenaHalfD,
+    });
+    fx.updaters.push((time, dt) => christmas.update(dt, time));
+  }
+
   scene.add(root);
   scene.fog = new THREE.Fog(info.fog.color, info.fog.near, info.fog.far);
 
-  const update = (dt, time) => {
+  const update = (dt, time, entities) => {
     for (const b of fx.buntings) b.update(time);
     for (const c of fx.clouds) {
       c.group.position.x = c.baseX + Math.sin(time * c.speed + c.phase) * c.amp;
@@ -3145,15 +3269,35 @@ export function buildWarmArena(scene, id) {
     }
     for (const m of fx.motes) m(time, dt);
     for (const u of fx.updaters) u(time, dt);
+    ambient.update(dt, time, entities);
+  };
+  const pulse = (kind, x = 0, z = 0, power = 1) => {
+    if (['attack', 'hiss', 'chargeRelease', 'hit', 'guard', 'heal'].includes(kind)) {
+      const base = kind === 'chargeRelease' ? 0.95 : kind === 'hiss' ? 0.62 : 0.4;
+      for (const b of fx.buntings) b.kick?.(base * Math.min(1.6, power));
+    }
+    ambient.pulse(kind, x, z, power);
   };
   scene.userData.arenaUpdate = update;
 
+  const baseMeta = getArenaMeta(arenaId);
   return {
     id: arenaId,
-    meta: getArenaMeta(arenaId),
+    meta: {
+      ...baseMeta,
+      time: timeId,
+      timeName: timeMeta.name,
+      timeEn: timeMeta.en,
+      festive,
+      label: `${baseMeta.name} · ${timeMeta.name}${festive ? ' · 圣诞雪地' : ''}`,
+    },
     root,
     field: info.field,
     sky: info.sky,
+    lights: fx.lights,
+    ambient,
+    update,
+    pulse,
     dispose() {
       if (scene.userData.arenaUpdate === update) scene.userData.arenaUpdate = null;
       if (scene.fog) scene.fog = null;

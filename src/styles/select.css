@@ -675,6 +675,55 @@
   background: #53bd84;
 }
 
+.prep-arena-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 12px;
+}
+
+.prep-arena-row[hidden] {
+  display: none;
+}
+
+.prep-arena-row .arena-switch.prep-arena-btn {
+  position: static;
+  left: auto;
+  top: auto;
+  z-index: auto;
+  margin: 0 auto;
+  padding: 8px 15px;
+  font-size: 12.5px;
+  background: #3a2a22;
+  color: #ffe6c2;
+  box-shadow: 0 3px 0 rgba(44, 35, 46, 0.55);
+}
+
+.prep-arena-row .arena-switch.prep-arena-btn:not(:disabled):hover {
+  background: #4a3327;
+  border-color: rgba(255, 205, 140, 0.72);
+}
+
+.prep-arena-row .arena-switch.prep-arena-btn.is-locked,
+.prep-arena-row .arena-switch.prep-arena-btn:disabled {
+  background: #efe2cf;
+  color: #7a6769;
+  border-color: rgba(44, 35, 46, 0.18);
+  box-shadow: none;
+  opacity: 1;
+}
+
+.prep-arena-row .arena-switch.prep-arena-btn.is-locked .arena-switch-dot {
+  background: #b8a48d;
+}
+
+.prep-arena-hint {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #9c8680;
+}
+
 #btn-enter-battle {
   min-width: 210px;
   border-radius: 17px;
