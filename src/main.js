@@ -14,6 +14,7 @@ import { AudioManager } from './audio.js';
 import { Net } from './net.js';
 import { MenuScene, SelectScene, ResultScene } from './three/showcaseScenes.js';
 import { BattleScene } from './three/battleScene.js';
+import { WARM_ARENA_IDS, getArenaMeta } from './three/warmArena.js';
 
 const $ = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -157,6 +158,49 @@ const battleScene = new BattleScene(battleCanvas, {
 });
 const resultScene = new ResultScene($('result-canvas'));
 
+/* ----------------------------- 战斗背景切换 ----------------------------- */
+const ARENA_STORE_KEY = 'hakimi-arena-pref';
+let arenaAutoIndex = 0;
+
+function readArenaPref() {
+  try {
+    const v = localStorage.getItem(ARENA_STORE_KEY);
+    return WARM_ARENA_IDS.includes(v) ? v : '';
+  } catch {
+    return '';
+  }
+}
+
+function saveArenaPref(id) {
+  try {
+    localStorage.setItem(ARENA_STORE_KEY, id);
+  } catch {
+    /* localStorage 不可用时仅本次会话生效 */
+  }
+}
+
+function syncArenaLabel(id) {
+  const el = $('arena-name');
+  if (el) el.textContent = `背景 · ${getArenaMeta(id).name}`;
+}
+
+function applyArena(id) {
+  const next = battleScene.setArena(id);
+  syncArenaLabel(next);
+  return next;
+}
+
+// 未手动选择时，每场战斗依次轮换四个暖色背景；手动选择后记住偏好。
+function pickArenaForBattle() {
+  const pref = readArenaPref();
+  if (pref) return pref;
+  const id = WARM_ARENA_IDS[arenaAutoIndex % WARM_ARENA_IDS.length];
+  arenaAutoIndex += 1;
+  return id;
+}
+
+syncArenaLabel(battleScene.getArena());
+
 /* ------------------------------- 小工具 ------------------------------- */
 function showToast(message, type = 'info', duration = 2600) {
   if (!message) return;
@@ -216,6 +260,7 @@ function getOther(snap) {
 }
 
 function showScreen(name) {
+  const prevScreen = currentScreen;
   currentScreen = name;
   for (const [key, node] of Object.entries(screens)) node.classList.toggle('is-active', key === name);
   document.body.dataset.screen = name;
@@ -224,7 +269,10 @@ function showScreen(name) {
   battleScene.setActive(name === 'battle');
   resultScene.setActive(name === 'result');
   if (name === 'select') selectScene.resize();
-  if (name === 'battle') battleScene.resize();
+  if (name === 'battle') {
+    if (prevScreen !== 'battle') applyArena(pickArenaForBattle());
+    battleScene.resize();
+  }
   if (name === 'result') resultScene.resize();
 }
 
@@ -402,7 +450,7 @@ function showPrepOverlay(snap, me, other) {
   overlayBadge.textContent = '准备就绪';
   overlayTitle.textContent = isTraining ? '猫咪选好啦！' : '双方都锁定啦！';
   overlayText.textContent = isTraining
-    ? '木偶已经在雨夜的街心等你了。点击下方按钮进入训练场，熟悉猫猫的每一个技能。'
+    ? '木偶已经在暖阳赛场等你了。点击下方按钮进入训练场，熟悉猫猫的每一个技能。'
     : '双方点击「进入战斗」后，就会开始 3 秒倒计时。';
   overlayRoomEl.hidden = true;
   const players = snap.players.filter((p) => !p.isDummy);
@@ -1345,6 +1393,14 @@ function bindUi() {
   });
 
   $('btn-battle-leave').addEventListener('click', requestLeaveRoom);
+  $('btn-arena')?.addEventListener('click', () => {
+    const cur = battleScene.getArena();
+    const idx = WARM_ARENA_IDS.indexOf(cur);
+    const next = WARM_ARENA_IDS[(idx + 1) % WARM_ARENA_IDS.length];
+    saveArenaPref(next);
+    applyArena(next);
+    showToast(`背景已切换：${getArenaMeta(next).name}`, 'good', 1400);
+  });
   $('btn-training-reset').addEventListener('click', () => {
     if (lastState?.mode === 'training' && lastState.phase === 'playing') net.send({ type: 'resetTraining' });
   });

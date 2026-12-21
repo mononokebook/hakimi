@@ -355,6 +355,14 @@ body.is-touch[data-screen='result'] .audio-controls {
   white-space: normal;
 }
 
+.is-touch .arena-switch {
+  left: 12px;
+  top: 12px;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 10.5px;
+}
+
 .is-touch .float-text {
   font-size: clamp(24px, 6vw, 36px);
 }

@@ -19,8 +19,8 @@
   z-index: 2;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(18, 20, 37, 0.34) 0%, rgba(18, 20, 37, 0) 21%, rgba(18, 20, 37, 0) 77%, rgba(18, 20, 37, 0.2) 100%),
-    radial-gradient(ellipse at center, rgba(18, 20, 37, 0) 55%, rgba(18, 20, 37, 0.25) 100%);
+    linear-gradient(180deg, rgba(26, 12, 6, 0.34) 0%, rgba(26, 12, 6, 0) 21%, rgba(26, 12, 6, 0) 77%, rgba(26, 12, 6, 0.2) 100%),
+    radial-gradient(ellipse at center, rgba(26, 12, 6, 0) 55%, rgba(26, 12, 6, 0.25) 100%);
 }
 
 .battle-hud {
@@ -339,6 +339,60 @@
 
 .battle-tip.is-visible {
   opacity: 1;
+}
+
+.arena-switch {
+  position: absolute;
+  left: 24px;
+  top: 74px;
+  z-index: 14;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 190, 120, 0.42);
+  background: rgba(34, 18, 11, 0.72);
+  color: #ffe3bd;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  transition: background 0.18s ease, transform 0.18s ease, border-color 0.18s ease;
+}
+
+.arena-switch:hover {
+  background: rgba(74, 38, 20, 0.84);
+  border-color: rgba(255, 205, 140, 0.72);
+}
+
+.arena-switch:active {
+  transform: scale(0.96);
+}
+
+.arena-switch-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffc46a;
+  box-shadow: 0 0 8px rgba(255, 180, 90, 0.85);
+}
+
+.arena-switch-arrow {
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0.85;
+  display: inline-block;
+  transition: transform 0.25s ease;
+}
+
+.arena-switch:hover .arena-switch-arrow {
+  transform: rotate(180deg);
 }
 
 .hud-bottom {

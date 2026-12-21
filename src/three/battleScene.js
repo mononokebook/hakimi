@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RULES, clamp, normalizeAngle } from '../../shared/gameConfig.js';
-import { buildArena } from './arena.js';
+import { buildWarmArena, WARM_ARENA_IDS } from './warmArena.js';
 import { CatModel, DummyModel } from './catModel.js';
 
 const damp = THREE.MathUtils.damp;
@@ -132,7 +132,9 @@ export class BattleScene {
     this.camera = new THREE.PerspectiveCamera(56, 1, 0.1, 260);
     this.camera.position.set(0, 8.5, 16);
     this.camera.lookAt(0, 1, 0);
-    buildArena(this.scene);
+    this.arena = null;
+    this.arenaId = null;
+    this.setArena(options.arenaId || WARM_ARENA_IDS[0]);
 
     this.cameraYaw = 0;
     this.cameraPitch = 0.22;
@@ -166,6 +168,23 @@ export class BattleScene {
     } else {
       cancelAnimationFrame(this.raf);
     }
+  }
+
+  /** 切换战斗背景（足球场 / 篮球场 / 草地 / 擂台），会释放旧场景资源。 */
+  setArena(id) {
+    const next = WARM_ARENA_IDS.includes(id) ? id : WARM_ARENA_IDS[0];
+    if (this.arena && this.arenaId === next) return next;
+    if (this.arena) {
+      this.arena.dispose();
+      this.arena = null;
+    }
+    this.arena = buildWarmArena(this.scene, next);
+    this.arenaId = next;
+    return next;
+  }
+
+  getArena() {
+    return this.arenaId;
   }
 
   resize() {

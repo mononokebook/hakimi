@@ -36,16 +36,16 @@
 }
 
 .result-screen.is-lose {
-  background: #e8f0fb;
+  background: #ffe8d2;
 }
 
 .result-screen.is-lose .result-backdrop {
   background:
-    radial-gradient(circle at 71% 45%, #f3f8ff 0%, #dce8f8 32%, #c7d9ee 62%, #e8f0fb 100%);
+    radial-gradient(circle at 71% 45%, #fff2dc 0%, #ffdfb8 32%, #ffc99f 62%, #ffe6d2 100%);
 }
 
 .result-screen.is-lose .result-backdrop::before {
-  border-color: rgba(80, 103, 140, 0.14);
+  border-color: rgba(160, 96, 52, 0.16);
 }
 
 .result-layout {
@@ -76,7 +76,7 @@
 }
 
 .result-screen.is-lose .result-eyebrow {
-  color: #5b7298;
+  color: #a35a2c;
 }
 
 .result-title {
@@ -96,10 +96,10 @@
 }
 
 .result-screen.is-lose .result-title {
-  color: #4e6185;
+  color: #a25a2e;
   text-shadow:
-    0 5px 0 #b8cbe6,
-    0 10px 0 rgba(45, 69, 103, 0.08);
+    0 5px 0 #ffd49a,
+    0 10px 0 rgba(103, 55, 27, 0.08);
 }
 
 .result-desc {
@@ -113,7 +113,7 @@
 }
 
 .result-screen.is-lose .result-desc {
-  color: #5d6b82;
+  color: #7a5a48;
 }
 
 .result-actions {
@@ -138,7 +138,7 @@
 }
 
 .result-screen.is-lose .result-wait {
-  color: #5b7091;
+  color: #8f5836;
 }
 
 .result-footnote {
@@ -150,7 +150,7 @@
 }
 
 .result-screen.is-lose .result-footnote {
-  color: #7c8ba2;
+  color: #a08a7c;
 }
 
 .result-stage {
@@ -168,7 +168,7 @@
 
 .result-screen.is-lose .result-stage {
   background:
-    radial-gradient(circle at 50% 43%, rgba(246, 250, 255, 0.96), rgba(210, 224, 243, 0.68) 44%, rgba(198, 217, 240, 0.13) 73%, rgba(255, 255, 255, 0) 82%);
+    radial-gradient(circle at 50% 43%, rgba(255, 246, 232, 0.96), rgba(255, 220, 180, 0.68) 44%, rgba(255, 205, 160, 0.13) 73%, rgba(255, 255, 255, 0) 82%);
 }
 
 #result-canvas {

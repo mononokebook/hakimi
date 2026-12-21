@@ -124,10 +124,10 @@ body {
 }
 
 .btn-mint {
-  --btn-face: linear-gradient(135deg, #297976, #123c3f);
-  --btn-edge: #062122;
-  border-color: rgba(126, 229, 219, 0.48);
-  color: #e7f8f3;
+  --btn-face: linear-gradient(135deg, #b54b2c, #7c2f1e);
+  --btn-edge: #3e150b;
+  border-color: rgba(255, 192, 142, 0.48);
+  color: #fff1e2;
 }
 
 .btn-soft {
@@ -290,10 +290,10 @@ input:focus-visible {
 .menu-screen,
 .select-screen {
   background:
-    radial-gradient(ellipse at 77% 36%, rgba(74, 150, 160, 0.19), transparent 38%),
-    radial-gradient(ellipse at 10% 94%, rgba(255, 128, 61, 0.12), transparent 43%),
-    radial-gradient(ellipse at 54% 110%, rgba(255, 92, 147, 0.07), transparent 40%),
-    linear-gradient(135deg, #050c10 0%, #08171c 52%, #0d1215 100%);
+    radial-gradient(ellipse at 77% 36%, rgba(255, 176, 92, 0.2), transparent 40%),
+    radial-gradient(ellipse at 10% 94%, rgba(196, 88, 46, 0.18), transparent 45%),
+    radial-gradient(ellipse at 54% 110%, rgba(255, 120, 62, 0.1), transparent 42%),
+    linear-gradient(135deg, #1a0f0a 0%, #2a1710 52%, #1c110c 100%);
 }
 
 .menu-screen::before,
@@ -303,7 +303,7 @@ input:focus-visible {
   inset: 0;
   pointer-events: none;
   opacity: 0.22;
-  background-image: repeating-linear-gradient(0deg, transparent 0 3px, rgba(168, 211, 205, 0.045) 3px 4px);
+  background-image: repeating-linear-gradient(0deg, transparent 0 3px, rgba(255, 205, 150, 0.045) 3px 4px);
   mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.5), transparent 64%);
 }
 
@@ -312,11 +312,11 @@ input:focus-visible {
 }
 
 .blob-one {
-  background: radial-gradient(circle, rgba(255, 181, 92, 0.26), transparent 70%);
+  background: radial-gradient(circle, rgba(255, 170, 80, 0.28), transparent 70%);
 }
 
 .blob-two {
-  background: radial-gradient(circle, rgba(70, 195, 191, 0.22), transparent 70%);
+  background: radial-gradient(circle, rgba(255, 124, 70, 0.22), transparent 70%);
 }
 
 .ambient-paw,
@@ -333,8 +333,8 @@ input:focus-visible {
 }
 
 .kicker-dot {
-  background: var(--mint);
-  box-shadow: 0 0 12px rgba(93, 224, 210, 0.65);
+  background: #ffc46a;
+  box-shadow: 0 0 12px rgba(255, 176, 92, 0.7);
 }
 
 .logo-lockup {
@@ -362,13 +362,13 @@ input:focus-visible {
 }
 
 .logo-english {
-  color: #65d7cc;
+  color: #ffc879;
   transform: none;
   letter-spacing: 0.36em;
 }
 
 .menu-tagline {
-  color: #e9e2d3;
+  color: #f2e4cd;
   letter-spacing: 0.025em;
 }
 
@@ -382,19 +382,19 @@ input:focus-visible {
 }
 
 .menu-desc {
-  color: #a8bdbb;
+  color: #d3b89a;
 }
 
 .menu-tip {
-  color: #789295;
+  color: #b0927a;
 }
 
 .menu-orb {
   border-radius: 50%;
-  border: 1px solid rgba(113, 217, 208, 0.12);
+  border: 1px solid rgba(255, 190, 125, 0.16);
   background:
-    radial-gradient(circle at 48% 45%, rgba(28, 72, 76, 0.86) 0, rgba(10, 31, 35, 0.55) 38%, rgba(8, 21, 25, 0.2) 62%, transparent 76%);
-  box-shadow: inset 0 0 80px rgba(92, 214, 204, 0.08), 0 0 90px rgba(255, 143, 63, 0.06);
+    radial-gradient(circle at 48% 45%, rgba(92, 48, 24, 0.86) 0, rgba(48, 26, 14, 0.55) 38%, rgba(28, 15, 9, 0.2) 62%, transparent 76%);
+  box-shadow: inset 0 0 80px rgba(255, 176, 92, 0.1), 0 0 90px rgba(255, 132, 64, 0.1);
   animation: orb-breathe 10s ease-in-out infinite alternate;
 }
 
@@ -404,21 +404,21 @@ input:focus-visible {
   inset: 100% 8% auto 8%;
   height: 6%;
   border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(83, 173, 176, 0.2), transparent 70%);
+  background: radial-gradient(ellipse, rgba(214, 138, 72, 0.24), transparent 70%);
   filter: blur(10px);
   pointer-events: none;
 }
 
 .menu-stage-caption {
-  border: 1px solid rgba(129, 201, 198, 0.22);
-  background: rgba(5, 15, 18, 0.74);
-  color: #a9c2c0;
+  border: 1px solid rgba(255, 190, 130, 0.25);
+  background: rgba(28, 15, 10, 0.78);
+  color: #e3c7a8;
   letter-spacing: 0.04em;
 }
 
 .caption-dot {
-  background: var(--teal, #67ddd1);
-  box-shadow: 0 0 10px rgba(99, 224, 212, 0.55);
+  background: #ffc46a;
+  box-shadow: 0 0 10px rgba(255, 180, 96, 0.6);
 }
 
 /* ---------------- 选猫界面 ---------------- */
@@ -674,7 +674,7 @@ input:focus-visible {
 
 /* ---------------- 战斗 HUD ---------------- */
 .battle-screen {
-  background: #030a0e;
+  background: #170d09;
 }
 
 .battle-vignette {
@@ -683,8 +683,8 @@ input:focus-visible {
   z-index: 2;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(1, 6, 10, 0.55) 0%, rgba(1, 6, 10, 0) 22%, rgba(1, 6, 10, 0) 76%, rgba(1, 6, 10, 0.3) 100%),
-    radial-gradient(ellipse at center, rgba(1, 6, 10, 0) 52%, rgba(1, 6, 10, 0.42) 100%);
+    linear-gradient(180deg, rgba(24, 11, 6, 0.5) 0%, rgba(24, 11, 6, 0) 22%, rgba(24, 11, 6, 0) 76%, rgba(24, 11, 6, 0.3) 100%),
+    radial-gradient(ellipse at center, rgba(24, 11, 6, 0) 52%, rgba(24, 11, 6, 0.4) 100%);
 }
 
 .fighter-card {
@@ -838,43 +838,43 @@ input:focus-visible {
 
 /* ---------------- 结算 ---------------- */
 .result-screen {
-  background: #050d11;
+  background: #170d09;
 }
 
 .result-backdrop {
   background:
-    radial-gradient(ellipse at 72% 45%, rgba(117, 74, 34, 0.4) 0%, rgba(23, 33, 33, 0.7) 34%, #050e12 70%),
-    linear-gradient(135deg, #050d11, #0b1b20 55%, #150f0b);
+    radial-gradient(ellipse at 72% 45%, rgba(255, 172, 92, 0.36) 0%, rgba(84, 44, 24, 0.68) 36%, #1b0f09 72%),
+    linear-gradient(135deg, #1b0f09, #321a10 55%, #24130b);
 }
 
 .result-screen.is-lose {
-  background: #050b10;
+  background: #150c09;
 }
 
 .result-screen.is-lose .result-backdrop {
   background:
-    radial-gradient(ellipse at 72% 46%, rgba(39, 84, 101, 0.42) 0%, rgba(12, 26, 33, 0.7) 38%, #040b10 72%),
-    linear-gradient(135deg, #040b10, #0a1a20 55%, #101013);
+    radial-gradient(ellipse at 72% 46%, rgba(170, 96, 58, 0.36) 0%, rgba(58, 32, 22, 0.72) 38%, #150c09 72%),
+    linear-gradient(135deg, #150c09, #2a1811 55%, #1a100c);
 }
 
 .result-backdrop::before {
-  border-color: rgba(255, 179, 93, 0.12);
+  border-color: rgba(255, 179, 93, 0.14);
 }
 
 .result-backdrop::after {
-  background: radial-gradient(circle, rgba(255, 128, 69, 0.12), transparent 70%);
+  background: radial-gradient(circle, rgba(255, 140, 74, 0.14), transparent 70%);
 }
 
 .result-screen.is-lose .result-backdrop::before {
-  border-color: rgba(99, 167, 187, 0.15);
+  border-color: rgba(255, 170, 120, 0.12);
 }
 
 .result-eyebrow {
-  color: #e0a457;
+  color: #e6aa5e;
 }
 
 .result-screen.is-lose .result-eyebrow {
-  color: #7eabc2;
+  color: #d99c6a;
 }
 
 .result-title {
@@ -887,51 +887,51 @@ input:focus-visible {
 }
 
 .result-screen.is-lose .result-title {
-  color: #98c1d8;
-  text-shadow: 0 0 34px rgba(92, 168, 196, 0.26), 0 5px 0 #132a35, 0 14px 28px rgba(0, 0, 0, 0.48);
+  color: #e8b083;
+  text-shadow: 0 0 34px rgba(255, 128, 74, 0.26), 0 5px 0 #401f12, 0 14px 28px rgba(0, 0, 0, 0.48);
 }
 
 .result-desc {
-  color: #cfc6b5;
+  color: #e0cdb6;
 }
 
 .result-screen.is-lose .result-desc {
-  color: #a9bfc7;
+  color: #d6bda8;
 }
 
 .result-wait {
-  color: #c6a374;
+  color: #cca477;
 }
 
 .result-screen.is-lose .result-wait {
-  color: #7fa4b8;
+  color: #c79a75;
 }
 
 .result-footnote {
-  color: #7f908c;
+  color: #b0947f;
   font-weight: 400;
   opacity: 0.85;
 }
 
 .result-screen.is-lose .result-footnote {
-  color: #778c96;
+  color: #a48874;
 }
 
 .result-stage {
-  border: 1px solid rgba(138, 196, 191, 0.12);
+  border: 1px solid rgba(255, 190, 130, 0.16);
   border-radius: 20px;
   background:
-    radial-gradient(ellipse at 50% 44%, rgba(42, 66, 66, 0.58), rgba(6, 16, 19, 0.2) 48%, rgba(5, 12, 15, 0) 76%);
+    radial-gradient(ellipse at 50% 44%, rgba(104, 56, 30, 0.58), rgba(28, 15, 9, 0.2) 48%, rgba(21, 12, 8, 0) 76%);
   box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.38);
 }
 
 .result-screen.is-lose .result-stage {
   background:
-    radial-gradient(ellipse at 50% 44%, rgba(34, 61, 74, 0.62), rgba(5, 15, 19, 0.2) 50%, rgba(5, 12, 15, 0) 78%);
+    radial-gradient(ellipse at 50% 44%, rgba(78, 44, 30, 0.62), rgba(22, 13, 9, 0.2) 50%, rgba(20, 12, 8, 0) 78%);
 }
 
 body[data-screen='result'] .audio-controls {
-  background: rgba(5, 15, 18, 0.82);
+  background: rgba(28, 15, 10, 0.84);
 }
 
 /* ---------------- 手机触屏 ---------------- */
@@ -974,8 +974,8 @@ body[data-screen='result'] .audio-controls {
   .select-screen,
   .menu-screen {
     background:
-      radial-gradient(ellipse at 58% 22%, rgba(63, 142, 150, 0.18), transparent 48%),
-      linear-gradient(160deg, #050c10, #0a181c 58%, #101215);
+      radial-gradient(ellipse at 58% 22%, rgba(255, 170, 90, 0.2), transparent 48%),
+      linear-gradient(160deg, #1a0f0a, #2b1810 58%, #1c110c);
   }
 
   .panel-card {

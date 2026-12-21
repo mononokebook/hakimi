@@ -2,19 +2,11 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CatModel } from './catModel.js';
 import { CAT_IDS } from '../../shared/gameConfig.js';
-import {
-  NIGHT,
-  canvasTex,
-  makeNeonSign,
-  addGlow,
-  makePuddle,
-  makeHangingCable,
-  makeACUnit,
-  makeVendingMachine,
-  makeJunctionBox,
-} from './cityKit.js';
+import { canvasTex, addGlow } from './cityKit.js';
+import { makeStylizedTree, makeSunflower, makeBunting, makeSignBoard } from './warmArena.js';
 
 const damp = THREE.MathUtils.damp;
+const rawTex = (w, h, draw, repeat) => canvasTex(w, h, draw, repeat);
 
 function configureRenderer(renderer, alpha = true) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -27,40 +19,91 @@ function configureRenderer(renderer, alpha = true) {
   return renderer;
 }
 
-function drawWetStage(ctx, w, h) {
-  const grad = ctx.createLinearGradient(0, 0, w, h);
-  grad.addColorStop(0, '#1a2c30');
-  grad.addColorStop(0.5, '#18272a');
-  grad.addColorStop(1, '#0d1b1f');
+function drawSunsetStage(ctx, w, h) {
+  const rnd = (() => {
+    let a = 4107;
+    return () => {
+      a = (a * 1664525 + 1013904223) >>> 0;
+      return a / 4294967296;
+    };
+  })();
+  const grad = ctx.createRadialGradient(w * 0.5, h * 0.45, 20, w * 0.5, h * 0.5, w * 0.72);
+  grad.addColorStop(0, '#a39a48');
+  grad.addColorStop(0.55, '#8d8c3f');
+  grad.addColorStop(1, '#7b7d35');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = 'rgba(3,9,12,0.55)';
-  ctx.lineWidth = 3;
-  for (let y = 0; y < h; y += 64) {
+  // 草斑与暖光
+  for (let i = 0; i < 34; i++) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    const r = 30 + rnd() * 110;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, rnd() > 0.5 ? 'rgba(196,174,88,0.34)' : 'rgba(114,120,52,0.3)');
+    g.addColorStop(1, 'rgba(140,140,60,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  const blade = ['rgba(245,226,146,0.18)', 'rgba(66,70,26,0.22)', 'rgba(212,190,100,0.16)'];
+  for (let i = 0; i < 3600; i++) {
+    ctx.fillStyle = blade[Math.floor(rnd() * blade.length)];
+    ctx.fillRect(rnd() * w, rnd() * h, 1.5, 2.5 + rnd() * 5);
+  }
+  // 小野花
+  ctx.globalAlpha = 0.85;
+  for (let i = 0; i < 60; i++) {
+    ctx.fillStyle = ['#fff1cf', '#ffd684', '#ffa06a'][i % 3];
+    ctx.beginPath();
+    ctx.arc(rnd() * w, rnd() * h, 1.5 + rnd() * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // 暖色柔光
+  const glow = ctx.createRadialGradient(w * 0.3, h * 0.24, 0, w * 0.3, h * 0.24, w * 0.55);
+  glow.addColorStop(0, 'rgba(255,206,130,0.24)');
+  glow.addColorStop(1, 'rgba(255,190,110,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function drawWarmPedestal(ctx, w, h) {
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, '#c4874e');
+  grad.addColorStop(0.5, '#b67843');
+  grad.addColorStop(1, '#a56839');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  const rnd = (() => {
+    let a = 5523;
+    return () => {
+      a = (a * 1664525 + 1013904223) >>> 0;
+      return a / 4294967296;
+    };
+  })();
+  ctx.strokeStyle = 'rgba(84,44,20,0.34)';
+  ctx.lineWidth = 4;
+  for (let y = 0; y < h; y += 62) {
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(w, y);
     ctx.stroke();
   }
-  for (let x = 0; x < w; x += 92) {
+  for (let i = 0; i < 26; i++) {
+    const x = rnd() * w;
+    const y = Math.floor(rnd() * (h / 62)) * 62;
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, h);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y + 62);
     ctx.stroke();
   }
-  for (let i = 0; i < 320; i++) {
-    ctx.fillStyle = Math.random() > 0.55 ? 'rgba(190,222,215,0.06)' : 'rgba(0,4,6,0.18)';
-    ctx.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2);
+  for (let i = 0; i < 1400; i++) {
+    ctx.fillStyle = rnd() > 0.5 ? 'rgba(255,218,158,0.1)' : 'rgba(74,36,16,0.12)';
+    ctx.fillRect(rnd() * w, rnd() * h, 1.5 + rnd() * 2, 1.5 + rnd() * 3);
   }
-  const gl = ctx.createRadialGradient(w * 0.25, h * 0.25, 0, w * 0.25, h * 0.25, w * 0.34);
-  gl.addColorStop(0, 'rgba(255,171,87,0.1)');
-  gl.addColorStop(1, 'rgba(255,171,87,0)');
-  ctx.fillStyle = gl;
-  ctx.fillRect(0, 0, w, h);
-  const gl2 = ctx.createRadialGradient(w * 0.74, h * 0.62, 0, w * 0.74, h * 0.62, w * 0.27);
-  gl2.addColorStop(0, 'rgba(93,216,209,0.1)');
-  gl2.addColorStop(1, 'rgba(93,216,209,0)');
-  ctx.fillStyle = gl2;
+  const glow = ctx.createRadialGradient(w * 0.5, h * 0.45, 0, w * 0.5, h * 0.5, w * 0.55);
+  glow.addColorStop(0, 'rgba(255,220,156,0.28)');
+  glow.addColorStop(1, 'rgba(255,190,110,0)');
+  ctx.fillStyle = glow;
   ctx.fillRect(0, 0, w, h);
 }
 
@@ -136,103 +179,123 @@ export class MenuScene {
 
   setup() {
     setupLights(this.scene, {
-      sky: '#7caebf',
-      ground: '#0c1316',
-      hemi: 0.95,
-      key: '#a6d4e5',
-      keyIntensity: 1.85,
-      rim: '#ffb56b',
-      rimIntensity: 1.9,
+      sky: '#ffd4a2',
+      ground: '#6b3b22',
+      hemi: 1.25,
+      key: '#ffe2b0',
+      keyIntensity: 2.35,
+      rim: '#ff8c58',
+      rimIntensity: 1.25,
     });
 
-    // 雨夜屋顶/街心地台：湿混凝土，边缘一圈青色霓虹。
+    // 落日暖阳下的草甸小岛：金色草坪，边缘一圈暖光。
     const topMat = new THREE.MeshStandardMaterial({
-      map: canvasTex(512, 512, drawWetStage, [1.6, 1.6]),
-      roughness: 0.3,
-      metalness: 0.2,
-      color: '#b9c8c6',
+      map: canvasTex(512, 512, drawSunsetStage, [1.5, 1.5]),
+      roughness: 0.94,
+      metalness: 0,
     });
-    const sideMat = new THREE.MeshStandardMaterial({ color: '#172225', roughness: 0.72, metalness: 0.25 });
-    const bottomMat = new THREE.MeshStandardMaterial({ color: '#0a1417', roughness: 0.9 });
+    const sideMat = new THREE.MeshStandardMaterial({ color: '#7d4a2b', roughness: 0.88 });
+    const bottomMat = new THREE.MeshStandardMaterial({ color: '#4f2c19', roughness: 0.95 });
     const island = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.72, 0.48, 64), [sideMat, topMat, bottomMat]);
     island.position.y = -0.24;
     island.receiveShadow = true;
     this.scene.add(island);
     const rim = new THREE.Mesh(
-      new THREE.RingGeometry(2.66, 2.8, 64),
-      new THREE.MeshBasicMaterial({ color: '#78e7d8', transparent: true, opacity: 0.54, toneMapped: false }),
+      new THREE.RingGeometry(2.64, 2.8, 64),
+      new THREE.MeshBasicMaterial({ color: '#ffcf7c', transparent: true, opacity: 0.55, toneMapped: false }),
     );
     rim.rotation.x = -Math.PI / 2;
     rim.position.y = 0.014;
     this.scene.add(rim);
-    const neonEdge = new THREE.Mesh(
-      new THREE.TorusGeometry(2.73, 0.025, 7, 96),
-      new THREE.MeshBasicMaterial({ color: NIGHT.teal, transparent: true, opacity: 0.76, toneMapped: false }),
+    const warmEdge = new THREE.Mesh(
+      new THREE.TorusGeometry(2.73, 0.028, 7, 96),
+      new THREE.MeshBasicMaterial({ color: '#ffb45c', transparent: true, opacity: 0.82, toneMapped: false }),
     );
-    neonEdge.rotation.x = Math.PI / 2;
-    neonEdge.position.y = 0.02;
-    this.scene.add(neonEdge);
-    addGlow(this.scene, NIGHT.teal, 6.8, 1.2, 0.16, [0, 0.08, 0]);
+    warmEdge.rotation.x = Math.PI / 2;
+    warmEdge.position.y = 0.02;
+    this.scene.add(warmEdge);
+    const edgeGlow = addGlow(this.scene, '#ffae5e', 6.8, 1.3, 0.22, [0, 0.08, 0]);
+    edgeGlow.material.fog = false;
 
-    // 地台上的雨洼与光。
-    this.scene.add(makePuddle(1.15, -0.8, 1.1, 0.38, 0.62, 0.013));
-    this.scene.add(makePuddle(-1.5, 0.65, 0.85, 0.3, 0.58, 0.013));
-    this.scene.add(makePuddle(0.2, 1.5, 0.6, 0.25, 0.5, 0.013));
-
-    // 霓虹小招牌、空调外机、自动售卖机和灯串——把猫猫的小岛变成雨夜街角。
-    const sign = makeNeonSign({
+    // 木质招牌、彩旗、暖色小树和向日葵，把猫猫的小岛变成落日赛场。
+    const sign = makeSignBoard(rawTex, {
       text: 'HAKIMI',
-      sub: 'NIGHT ALLEY · SECTOR 04',
-      color: NIGHT.teal,
-      width: 2.15,
-      fontSize: 112,
-      position: [0.1, 1.95, -2.18],
-      light: 15,
-      lightDistance: 10,
-      glow: 0.5,
+      sub: 'SUNSET ARENA · 暖阳赛场',
+      width: 2.25,
+      height: 1.18,
+      bg: '#572919',
+      fg: '#ffe8bd',
+      accent: '#ffc46a',
+      border: '#d99a52',
+      mainFrac: 0.52,
+      subFrac: 0.16,
+      emit: 0.16,
+      wood: '#6b3c24',
     });
+    sign.position.set(0.05, 1.95, -2.18);
     this.scene.add(sign);
-    const sideSign = makeNeonSign({
-      text: '猫街',
-      vertical: true,
-      color: NIGHT.pink,
-      width: 0.56,
-      fontSize: 120,
-      position: [2.35, 1.46, -1.34],
-      rotationY: -0.45,
-      light: 8,
-      lightDistance: 8,
-    });
-    this.scene.add(sideSign);
-    const warmSign = makeNeonSign({
-      text: '面',
-      color: NIGHT.amber,
-      width: 0.6,
-      fontSize: 150,
-      position: [-2.42, 1.25, -1.34],
-      rotationY: 0.45,
-      light: 8,
-      lightDistance: 8,
-    });
-    this.scene.add(warmSign);
+    for (const x of [-0.82, 0.92]) {
+      const p = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 1.45, 0.1),
+        new THREE.MeshStandardMaterial({ color: '#653923', roughness: 0.86 }),
+      );
+      p.position.set(x, 1.02, -2.25);
+      p.castShadow = true;
+      this.scene.add(p);
+    }
 
-    const ac = makeACUnit(1.05, 0.7, 0.42);
-    ac.position.set(-1.72, 0.36, -1.9);
-    ac.rotation.y = 0.25;
-    ac.scale.setScalar(0.9);
-    this.scene.add(ac);
-    const vend = makeVendingMachine({ color: NIGHT.teal, label: '猫' });
-    vend.position.set(1.58, 0, -1.68);
-    vend.rotation.y = -0.42;
-    vend.scale.setScalar(0.55);
-    this.scene.add(vend);
-    const box = makeJunctionBox(0.48, 0.66, 0.24, '#26383b');
-    box.position.set(-2.44, 0.58, -1.2);
-    box.rotation.y = 0.5;
-    this.scene.add(box);
-    this.scene.add(makeHangingCable([-2.55, 2.35, -1.9], [2.5, 2.2, -1.9], { sag: 0.55, bulbs: true, bulbCount: 13, bulbColor: NIGHT.amber }));
-    this.scene.add(makeHangingCable([-2.58, 2.15, -1.4], [-2.6, 1.3, 0.8], { sag: 0.25, radius: 0.012 }));
-    this.scene.add(makeHangingCable([2.55, 2.02, -1.35], [2.58, 1.15, 0.9], { sag: 0.25, radius: 0.012 }));
+    const treeL = makeStylizedTree(0.52, { palette: ['#d38c36', '#e0a345', '#bf722e', '#d9993e'], trunk: '#74462b' });
+    treeL.position.set(-2.38, 0.0, -1.62);
+    treeL.rotation.y = 0.4;
+    this.scene.add(treeL);
+    const treeR = makeStylizedTree(0.48, { palette: ['#c87f34', '#dda143', '#b86b2c', '#d4933b'], trunk: '#74462b' });
+    treeR.position.set(2.36, 0.0, -1.52);
+    treeR.rotation.y = 2.4;
+    this.scene.add(treeR);
+
+    for (const [x, z, s, ry] of [[-2.15, 0.32, 0.46, Math.PI], [2.08, 0.52, 0.42, Math.PI + 0.3], [1.7, -1.38, 0.4, Math.PI - 0.2], [-1.62, -1.42, 0.42, Math.PI + 0.2]]) {
+      const sf = makeSunflower(s);
+      sf.position.set(x, 0.01, z);
+      sf.rotation.y = ry;
+      this.scene.add(sf);
+    }
+
+    this.buntings = [
+      makeBunting({
+        a: [-2.58, 2.56, -1.9],
+        b: [-1.3, 2.42, -2.14],
+        colors: ['#ffe6b8', '#ff9c5c', '#ffc56b', '#d95c3e', '#f4d7a8'],
+        count: 6,
+        sag: 0.2,
+        flagW: 0.3,
+        flagH: 0.4,
+      }),
+      makeBunting({
+        a: [1.3, 2.42, -2.14],
+        b: [2.56, 2.5, -1.9],
+        colors: ['#ffc56b', '#ffe6b8', '#d95c3e', '#ff9c5c', '#ffe6b8'],
+        count: 6,
+        sag: 0.2,
+        flagW: 0.3,
+        flagH: 0.4,
+      }),
+    ];
+    for (const bunting of this.buntings) this.scene.add(bunting.group);
+    for (const x of [-2.58, 2.56]) {
+      const p = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.035, 0.045, 2.6, 6),
+        new THREE.MeshStandardMaterial({ color: '#6b3f27', roughness: 0.85 }),
+      );
+      p.position.set(x, 1.3, -1.9);
+      this.scene.add(p);
+    }
+
+    const warm = new THREE.PointLight('#ffb36b', 20, 11, 2);
+    warm.position.set(1.6, 2.3, 2.4);
+    this.scene.add(warm);
+    const warm2 = new THREE.PointLight('#ff9a5c', 12, 9, 2);
+    warm2.position.set(-1.8, 1.6, 1.2);
+    this.scene.add(warm2);
 
     // 五只猫猫在椭圆跑道上追逐一只毛线球
     this.path = { rx: 2.05, rz: 1.02, z0: 0.01 };
@@ -315,6 +378,7 @@ export class MenuScene {
     );
     this.ball.rotation.y = t * 1.7;
     this.ball.rotation.z = t * 0.9;
+    for (const bunting of this.buntings || []) bunting.update(t);
 
     this.renderer.render(this.scene, this.camera);
     this.raf = requestAnimationFrame(this._boundFrame);
@@ -348,21 +412,20 @@ export class SelectScene {
 
   setup() {
     setupLights(this.scene, {
-      sky: '#79a6b8',
-      ground: '#0d1315',
-      hemi: 0.92,
-      key: '#ffd6aa',
-      keyIntensity: 1.9,
-      rim: '#63d9d0',
-      rimIntensity: 1.8,
+      sky: '#ffd4a2',
+      ground: '#6a3a22',
+      hemi: 1.22,
+      key: '#ffe2b0',
+      keyIntensity: 2.3,
+      rim: '#ff8d59',
+      rimIntensity: 1.3,
     });
-    // 雨夜屋顶上的圆形水泥舞台：一只猫站在霓虹灯下。
-    const sideMat = new THREE.MeshStandardMaterial({ color: '#131e21', roughness: 0.7, metalness: 0.3 });
+    // 落日军场上的圆形木质舞台：一只猫站在暖阳下。
+    const sideMat = new THREE.MeshStandardMaterial({ color: '#6f3d25', roughness: 0.82 });
     const topMat = new THREE.MeshStandardMaterial({
-      map: canvasTex(512, 512, drawWetStage, [1.2, 1.2]),
-      color: '#c0cfcb',
-      roughness: 0.28,
-      metalness: 0.22,
+      map: canvasTex(512, 512, drawWarmPedestal, [1.2, 1.2]),
+      roughness: 0.62,
+      metalness: 0.04,
     });
     const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.3, 0.24, 48), [sideMat, topMat, sideMat]);
     pedestal.position.y = 0.0;
@@ -371,35 +434,35 @@ export class SelectScene {
     this.scene.add(pedestal);
     const rim = new THREE.Mesh(
       new THREE.RingGeometry(0.98, 1.16, 48),
-      new THREE.MeshBasicMaterial({ color: '#6cded2', transparent: true, opacity: 0.46, depthWrite: false, toneMapped: false }),
+      new THREE.MeshBasicMaterial({ color: '#ffd187', transparent: true, opacity: 0.46, depthWrite: false, toneMapped: false }),
     );
     rim.rotation.x = -Math.PI / 2;
     rim.position.y = 0.125;
     this.scene.add(rim);
-    const baseNeon = new THREE.Mesh(
-      new THREE.TorusGeometry(1.225, 0.024, 7, 88),
-      new THREE.MeshBasicMaterial({ color: NIGHT.teal, transparent: true, opacity: 0.78, toneMapped: false }),
+    const baseEdge = new THREE.Mesh(
+      new THREE.TorusGeometry(1.225, 0.026, 7, 88),
+      new THREE.MeshBasicMaterial({ color: '#ffb65f', transparent: true, opacity: 0.82, toneMapped: false }),
     );
-    baseNeon.rotation.x = Math.PI / 2;
-    baseNeon.position.y = 0.09;
-    this.scene.add(baseNeon);
-    addGlow(this.scene, NIGHT.teal, 3.0, 0.7, 0.2, [0, 0.14, 0]);
-    this.scene.add(makePuddle(0.4, 0.37, 0.62, 0.2, 0.62, 0.128));
-    this.scene.add(makePuddle(-0.42, -0.35, 0.38, 0.13, 0.46, 0.128));
+    baseEdge.rotation.x = Math.PI / 2;
+    baseEdge.position.y = 0.09;
+    this.scene.add(baseEdge);
+    const baseGlow = addGlow(this.scene, '#ffab5c', 3.2, 0.8, 0.24, [0, 0.14, 0]);
+    baseGlow.material.fog = false;
 
-    // 霓虹圆环 + 暖色星星灯——原来的展示元素换成夜景里的有源灯饰。
+    // 暖金色光环与星星灯。
     const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(1.55, 0.025, 12, 80),
-      new THREE.MeshBasicMaterial({ color: NIGHT.teal, transparent: true, opacity: 0.5, depthWrite: false, toneMapped: false }),
+      new THREE.TorusGeometry(1.55, 0.027, 12, 80),
+      new THREE.MeshBasicMaterial({ color: '#ffcb78', transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false }),
     );
     halo.position.set(0, 1.2, -0.8);
     halo.rotation.x = 0.12;
     this.scene.add(halo);
-    addGlow(this.scene, NIGHT.teal, 4.2, 4.2, 0.13, [0, 1.2, -0.82]);
+    const haloGlow = addGlow(this.scene, '#ffb866', 4.2, 4.2, 0.16, [0, 1.2, -0.82]);
+    haloGlow.material.fog = false;
     this.halo = halo;
-    const starMat = new THREE.MeshBasicMaterial({ color: NIGHT.amber, transparent: true, opacity: 0.92, toneMapped: false });
+    const starMat = new THREE.MeshBasicMaterial({ color: '#ffcf72', transparent: true, opacity: 0.92, toneMapped: false });
     this.stars = [];
-    for (const [x, y, z, s, c] of [[-1.45, 2.25, -0.5, 0.14, NIGHT.amber], [1.5, 1.85, -0.3, 0.1, NIGHT.pink], [1.1, 2.6, -0.8, 0.08, NIGHT.amber], [-1.1, 0.65, 0.2, 0.07, NIGHT.teal]]) {
+    for (const [x, y, z, s, c] of [[-1.45, 2.25, -0.5, 0.14, '#ffcf72'], [1.5, 1.85, -0.3, 0.1, '#ff9160'], [1.1, 2.6, -0.8, 0.08, '#ffe4a8'], [-1.1, 0.65, 0.2, 0.07, '#ffb85e']]) {
       const star = starMesh(1, 0.45, 0.25, starMat.clone());
       star.material.color.set(c);
       star.position.set(x, y, z);
@@ -408,28 +471,56 @@ export class SelectScene {
       addGlow(this.scene, c, 0.55, 0.55, 0.32, [x, y, z]);
       this.stars.push({ mesh: star, baseY: y, phase: x * 2.1 });
     }
-    // 背后墙上的小招牌与大号灯串。
-    this.scene.add(
-      makeNeonSign({
-        text: '猫街霓虹',
-        sub: 'NEKO ALLEY · 04',
-        color: NIGHT.amber,
-        width: 1.75,
-        fontSize: 76,
-        position: [0, 2.35, -1.55],
-        rotationY: 0.0,
-        glow: 0.24,
-        light: 7,
-        lightDistance: 7,
+    // 背后墙上的木质招牌与彩旗。
+    const sign = makeSignBoard(rawTex, {
+      text: '暖阳猫场',
+      sub: 'SUNSET MEADOW · HAKIMI',
+      width: 1.95,
+      height: 0.92,
+      bg: '#572919',
+      fg: '#ffe8bd',
+      accent: '#ffc46a',
+      border: '#d99a52',
+      mainFrac: 0.5,
+      subFrac: 0.17,
+      emit: 0.14,
+      wood: '#6b3c24',
+    });
+    sign.position.set(0, 2.35, -1.6);
+    this.scene.add(sign);
+    this.buntings = [
+      makeBunting({
+        a: [-2.3, 2.72, -1.1],
+        b: [-1.06, 2.52, -1.5],
+        colors: ['#ffe6b8', '#ff9c5c', '#ffc56b', '#d95c3e', '#f4d7a8'],
+        count: 5,
+        sag: 0.18,
+        flagW: 0.3,
+        flagH: 0.4,
       }),
-    );
-    this.scene.add(makeHangingCable([-2.3, 2.7, -1.1], [2.3, 2.64, -1.1], { sag: 0.46, bulbs: true, bulbCount: 12, bulbColor: NIGHT.amber, radius: 0.012 }));
-    const warm = new THREE.PointLight('#ffbd86', 18, 9, 2);
+      makeBunting({
+        a: [1.06, 2.52, -1.5],
+        b: [2.3, 2.66, -1.1],
+        colors: ['#ffc56b', '#ffe6b8', '#d95c3e', '#ff9c5c', '#ffe6b8'],
+        count: 5,
+        sag: 0.18,
+        flagW: 0.3,
+        flagH: 0.4,
+      }),
+    ];
+    for (const bunting of this.buntings) this.scene.add(bunting.group);
+    for (const [x, z, s] of [[-1.92, -0.5, 0.55], [1.95, -0.35, 0.5]]) {
+      const sf = makeSunflower(s);
+      sf.position.set(x, 0.02, z);
+      sf.rotation.y = Math.PI + (x > 0 ? 0.3 : -0.3);
+      this.scene.add(sf);
+    }
+    const warm = new THREE.PointLight('#ffb36b', 18, 9, 2);
     warm.position.set(2.0, 2.4, 2.2);
     this.scene.add(warm);
-    const cyan = new THREE.PointLight(NIGHT.teal, 15, 8, 2);
-    cyan.position.set(-2.0, 1.6, -0.6);
-    this.scene.add(cyan);
+    const warm2 = new THREE.PointLight('#ff995c', 12, 8, 2);
+    warm2.position.set(-2.0, 1.6, -0.4);
+    this.scene.add(warm2);
   }
 
   setCat(cat, skin) {
@@ -485,6 +576,7 @@ export class SelectScene {
       this.model.animate(t, dt, { state: 'idle', stateAgeMs: 0, speed: 0, sprinting: false, chargeRatio: 0 });
     }
     this.halo.rotation.z = t * 0.08;
+    for (const bunting of this.buntings || []) bunting.update(t);
     for (const s of this.stars) {
       s.mesh.position.y = s.baseY + Math.sin(t * 1.4 + s.phase) * 0.08;
       s.mesh.rotation.z = Math.sin(t * 0.8 + s.phase) * 0.25;
@@ -675,13 +767,13 @@ export class ResultScene {
     this.cloudGroup = null;
     this._headVec = new THREE.Vector3();
     this.lights = setupLights(this.scene, {
-      sky: '#7da4b6',
-      ground: '#0b1113',
-      hemi: 0.85,
-      key: '#a8d1e2',
-      keyIntensity: 1.9,
-      rim: '#ffb46d',
-      rimIntensity: 1.7,
+      sky: '#ffd4a2',
+      ground: '#5d2e1a',
+      hemi: 1.15,
+      key: '#ffe0ae',
+      keyIntensity: 2.25,
+      rim: '#ff8f5b',
+      rimIntensity: 1.35,
     });
     this.view = { centerY: 2.0, height: 4.8, width: 4.7 };
     this.resize();
@@ -716,25 +808,25 @@ export class ResultScene {
 
   buildVictory(cat, skin) {
     this.view = { centerY: 2.0, height: 4.75, width: 4.6 };
-    this.lights.hemi.color.set('#8497a5');
-    this.lights.hemi.groundColor.set('#1c1713');
-    this.lights.hemi.intensity = 0.82;
-    this.lights.key.color.set('#ffc58a');
-    this.lights.key.intensity = 2.25;
-    this.lights.rim.color.set('#58d4cc');
-    this.lights.rim.intensity = 1.6;
+    this.lights.hemi.color.set('#ffd4a0');
+    this.lights.hemi.groundColor.set('#64351e');
+    this.lights.hemi.intensity = 1.1;
+    this.lights.key.color.set('#ffe0ae');
+    this.lights.key.intensity = 2.35;
+    this.lights.rim.color.set('#ff8d5a');
+    this.lights.rim.intensity = 1.4;
     this.scene.fog = null;
     const stage = this.stage;
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.65, 0.28, 56), new THREE.MeshStandardMaterial({ color: '#3b2d23', roughness: 0.62, metalness: 0.35 }));
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.65, 0.28, 56), new THREE.MeshStandardMaterial({ color: '#6c4024', roughness: 0.72, metalness: 0.06 }));
     base.position.y = -0.14;
     base.receiveShadow = true;
     stage.add(base);
-    const rug = new THREE.Mesh(new THREE.CircleGeometry(2.35, 56), new THREE.MeshStandardMaterial({ color: '#3b1b25', roughness: 0.88 }));
+    const rug = new THREE.Mesh(new THREE.CircleGeometry(2.35, 56), new THREE.MeshStandardMaterial({ color: '#7b2d1f', roughness: 0.88 }));
     rug.rotation.x = -Math.PI / 2;
     rug.position.y = 0.006;
     rug.receiveShadow = true;
     stage.add(rug);
-    const rim = new THREE.Mesh(new THREE.RingGeometry(2.25, 2.38, 56), new THREE.MeshBasicMaterial({ color: '#dfa956', toneMapped: false }));
+    const rim = new THREE.Mesh(new THREE.RingGeometry(2.25, 2.38, 56), new THREE.MeshBasicMaterial({ color: '#f4b65c', toneMapped: false }));
     rim.rotation.x = -Math.PI / 2;
     rim.position.y = 0.013;
     stage.add(rim);
@@ -744,9 +836,9 @@ export class ResultScene {
     const warmLamp = new THREE.PointLight('#ffb36b', 34, 16, 2);
     warmLamp.position.set(-2.3, 2.7, 2.6);
     stage.add(warmLamp);
-    const cyanLamp = new THREE.PointLight(NIGHT.teal, 16, 13, 2);
-    cyanLamp.position.set(2.4, 2.2, 1.5);
-    stage.add(cyanLamp);
+    const emberLamp = new THREE.PointLight('#ff8d58', 18, 13, 2);
+    emberLamp.position.set(2.4, 2.2, 1.5);
+    stage.add(emberLamp);
 
     this.model = new CatModel(cat, skin, { scale: 0.95 });
     this.model.root.position.set(0, 1.015, -0.04);
@@ -767,7 +859,7 @@ export class ResultScene {
     // 飘扬的彩纸
     this.confettiGroup = new THREE.Group();
     stage.add(this.confettiGroup);
-    const colors = ['#ffbc62', '#ff7794', '#6ce0d1', '#b096ff', '#ece0c7'];
+    const colors = ['#ffc266', '#ff8d5a', '#ffe7b8', '#f2a04a', '#e2694a'];
     const geo = new THREE.PlaneGeometry(0.1, 0.16);
     for (let i = 0; i < 48; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: colors[i % colors.length], side: THREE.DoubleSide });
@@ -787,24 +879,24 @@ export class ResultScene {
 
   buildDefeat(cat, skin) {
     this.view = { centerY: 1.3, height: 3.55, width: 4.1 };
-    this.lights.hemi.color.set('#638396');
-    this.lights.hemi.groundColor.set('#0b1013');
-    this.lights.hemi.intensity = 0.92;
-    this.lights.key.color.set('#8fc3db');
-    this.lights.key.intensity = 1.9;
-    this.lights.rim.color.set('#ff8e9a');
-    this.lights.rim.intensity = 1.25;
+    this.lights.hemi.color.set('#e6b48c');
+    this.lights.hemi.groundColor.set('#4d2a1a');
+    this.lights.hemi.intensity = 1.0;
+    this.lights.key.color.set('#ffd09a');
+    this.lights.key.intensity = 2.0;
+    this.lights.rim.color.set('#ff875f');
+    this.lights.rim.intensity = 1.15;
     const stage = this.stage;
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.17, 0.24, 48), new THREE.MeshStandardMaterial({ color: '#1b272b', roughness: 0.48, metalness: 0.25 }));
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.17, 0.24, 48), new THREE.MeshStandardMaterial({ color: '#5c3420', roughness: 0.72, metalness: 0.06 }));
     base.position.y = -0.12;
     base.receiveShadow = true;
     stage.add(base);
-    const rug = new THREE.Mesh(new THREE.CircleGeometry(1.88, 48), new THREE.MeshStandardMaterial({ color: '#0e1a1e', roughness: 0.4, metalness: 0.16 }));
+    const rug = new THREE.Mesh(new THREE.CircleGeometry(1.88, 48), new THREE.MeshStandardMaterial({ color: '#4a2a1c', roughness: 0.78 }));
     rug.rotation.x = -Math.PI / 2;
     rug.position.y = 0.005;
     rug.receiveShadow = true;
     stage.add(rug);
-    const puddleMat = new THREE.MeshBasicMaterial({ color: '#4d7f8e', transparent: true, opacity: 0.3, depthWrite: false });
+    const puddleMat = new THREE.MeshBasicMaterial({ color: '#a8633f', transparent: true, opacity: 0.22, depthWrite: false });
     const puddle = new THREE.Mesh(new THREE.CircleGeometry(1.0, 32), puddleMat);
     puddle.rotation.x = -Math.PI / 2;
     puddle.scale.set(1.25, 0.7, 1);
@@ -815,10 +907,10 @@ export class ResultScene {
     this.model.root.position.set(0, 0, 0);
     stage.add(this.model.root);
     this.model.root.rotation.y = 0.1;
-    const coldLamp = new THREE.PointLight('#6dbfd2', 20, 14, 2);
-    coldLamp.position.set(-2.3, 1.9, 2.2);
-    stage.add(coldLamp);
-    const softWarm = new THREE.PointLight('#ffb470', 12, 11, 2);
+    const duskLamp = new THREE.PointLight('#ff9c62', 24, 14, 2);
+    duskLamp.position.set(-2.3, 1.9, 2.2);
+    stage.add(duskLamp);
+    const softWarm = new THREE.PointLight('#ffc07e', 15, 11, 2);
     softWarm.position.set(2.2, 1.2, 1.8);
     stage.add(softWarm);
 
@@ -853,7 +945,7 @@ export class ResultScene {
       this.stars.push({ mesh: star, angle: (i / 4) * Math.PI * 2, speed: 1.05 + i * 0.06, phase: i * 1.7 });
     }
     // 阴影下的小乌云 / 水汽
-    const cloudMat = new THREE.MeshBasicMaterial({ color: '#7f98aa', transparent: true, opacity: 0.32 });
+    const cloudMat = new THREE.MeshBasicMaterial({ color: '#c49372', transparent: true, opacity: 0.3 });
     this.cloudGroup = new THREE.Group();
     stage.add(this.cloudGroup);
     for (const [x, y, z, s] of [[-0.32, 0.06, -0.2, 0.22], [-0.06, 0.02, -0.2, 0.18], [-0.54, 0.03, -0.22, 0.16]]) {

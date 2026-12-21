@@ -138,8 +138,8 @@ input:focus-visible {
 }
 
 .btn-mint {
-  --btn-face: linear-gradient(180deg, #c3f1df 0%, #90dfc5 100%);
-  --btn-edge: #347b6a;
+  --btn-face: linear-gradient(180deg, #ffd28a 0%, #ffa45a 100%);
+  --btn-edge: #9a4d22;
 }
 
 .btn-soft {

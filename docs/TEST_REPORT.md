@@ -4,6 +4,17 @@
 
 > 最新交互以本节为准；下面保留的早期竖屏/鼠标转视角记录属于历史迭代，已在 2026-12-21 被自动锁敌、横屏专用与设置面板取代。
 
+## 2026-12-21 追加：暖色调 + 四个战斗背景（足球场 / 篮球场 / 草地 / 擂台）
+
+- 新增 `src/three/warmArena.js`：四个程序化暖色夕阳赛场（`football` 足球场、`basketball` 篮球场、`grass` 草地、`ring` 擂台），含落日天空 shader、暖色云朵/远山、三点暖光、浮尘粒子与各自主题道具/动态（看台观众、球门球网、篮球架篮板篮筐篮网、金橡树/谷仓/风车、鸟居/灯笼/火盆/围绳）。
+- `src/three/battleScene.js` 接入 `setArena(id)` / `getArena()`，释放旧场景几何、材质与贴图后重建新场景；默认背景为足球场。
+- `src/main.js` 与 `index.html`：战斗 HUD 左上角新增 `#btn-arena`「背景 · ×× ↻」按钮（桌面 `left:24px; top:74px`，手机横屏 `left:12px; top:12px`）；未手动选择时每场战斗按 足球场 → 篮球场 → 草地 → 擂台 自动轮换，点击按钮循环切换并把偏好写入 `localStorage`（`hakimi-arena-pref`）。训练可选提示与菜单/舞台文案同步改为暖阳赛场。
+- 展示场景全量暖化：`showcaseScenes.js` 主菜单改为落日草甸圆台 + 「HAKIMI / SUNSET ARENA · 暖阳赛场」木牌 + 两侧彩旗 + 金秋小树 + 向日葵；选猫改为暖木纹圆台 + 「暖阳猫场」木牌 + 暖色光环/星星灯；结算胜利暖金王座/红毯/暖色彩纸，失败改为暖黄昏棕橙色调。
+- UI 样式全量暖化：`base.css`、`stray.css`、`result.css`、`battle.css`、`mobile.css` 的菜单/选猫/结算/暗角/按钮/训练按钮由冷青蓝改为暖棕/金橙/赤陶色系。
+- 截图人工核对（1440×900 桌面 + 844×390 手机横屏）：四个背景主体清晰、暖色统一；修正了足球场记分牌被顶棚遮挡（抬高到 y=7.05）、主菜单/选猫彩旗横穿木牌（改为左右两段侧旗）两处问题。截图见 `docs/screenshots/21-warm-menu.png` ～ `28-warm-victory.png`。
+- 交互验证：`test-artifacts/test-arena-switch.mjs` 确认第 1 场自动为足球场、第 2 场自动轮换为篮球场，点击 `#btn-arena` 后依次切到草地、擂台并写入偏好；`arena-name` 文案同步更新。
+- 回归：`npm run build` 通过；`test-sim.mjs` 16/16、`e2e-training.mjs`、`e2e-gameplay.mjs`（含暖色胜利/失败结算截图）、`e2e-flow.mjs`、`test-audio.mjs`、`e2e-mobile.mjs landscape` 全部通过，无页面报错。
+
 ## 2026-12-21 追加更新：取消竖屏提示，触屏设备始终横屏
 
 - 删除 `#rotate-device` 遮罩和 `rotate-phone` 动画，`index.html` 不再包含「请把手机横过来」提示。

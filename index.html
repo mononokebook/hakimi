@@ -6,10 +6,10 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#050d11" />
-    <meta name="description" content="哈基米 — 雨夜霓虹街巷里的 1v1 联机 3D 猫猫格斗游戏" />
+    <meta name="theme-color" content="#2a1710" />
+    <meta name="description" content="哈基米 — 暖阳赛场里的 1v1 联机 3D 猫猫格斗游戏" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>哈基米 · 霓虹雨巷 1v1</title>
+    <title>哈基米 · 暖阳赛场 1v1</title>
     <!-- 触屏设备：横屏外壳（始终横屏显示，去掉竖屏提示） -->
     <script src="/landscape-shell.js"></script>
     <link rel="stylesheet" href="/src/style.css" />
@@ -32,14 +32,14 @@
         </div>
         <div class="menu-grid">
           <div class="menu-copy">
-            <div class="menu-kicker"><span class="kicker-dot"></span>1v1 NIGHT ALLEY · 霓虹猫战</div>
+            <div class="menu-kicker"><span class="kicker-dot"></span>1v1 SUNSET ARENA · 暖阳猫战</div>
             <div class="logo-lockup">
               <span class="logo-sticker">喵！</span>
               <h1 class="logo-text" aria-label="哈基米">哈基米</h1>
               <span class="logo-english">HAKIMI</span>
             </div>
-            <p class="menu-tagline">五只猫猫，一条霓虹雨巷，<br /><span>今夜谁称王？</span></p>
-            <p class="menu-desc">叫上朋友，输入同一个房间号，在雨后的街角来一场低伏、无声的 1v1 对决。</p>
+            <p class="menu-tagline">五只猫猫，四座暖阳赛场，<br /><span>今天谁称王？</span></p>
+            <p class="menu-desc">叫上朋友，输入同一个房间号，在落日余晖里的足球场、篮球场、草地或擂台上来一场低伏、无声的 1v1 对决。</p>
             <nav class="menu-buttons" aria-label="主菜单">
               <button id="btn-start" class="btn btn-primary btn-xl menu-btn" type="button">
                 <span class="btn-mark">01</span>
@@ -60,14 +60,14 @@
             <p class="menu-tip"><kbd>WASD</kbd> 移动 <span>·</span> 视角锁定敌方 <span>·</span> 左键挠击 <span>·</span> 右键格挡</p>
           </div>
 
-          <div class="menu-stage" id="menu-stage" aria-label="雨夜霓虹街心，五只猫猫追逐毛线球">
+          <div class="menu-stage" id="menu-stage" aria-label="落日暖阳赛场，五只猫猫追逐毛线球">
             <div class="menu-orb" aria-hidden="true"></div>
             <canvas id="menu-canvas"></canvas>
             <span class="floating-sticker sticker-a">喵～</span>
             <span class="floating-sticker sticker-b">🐾 5 只猫猫</span>
             <span class="floating-sticker sticker-c">毛茸茸的！</span>
             <span class="floating-sticker sticker-d">1v1</span>
-            <div class="menu-stage-caption"><span class="caption-dot"></span>SECTOR 04 · 雨夜街角 · 猫猫们正在热身</div>
+            <div class="menu-stage-caption"><span class="caption-dot"></span>SUNSET ARENA · 暖阳赛场 · 猫猫们正在热身</div>
           </div>
         </div>
       </section>
@@ -223,6 +223,11 @@
 
           <div id="battle-banner" class="battle-banner" aria-live="polite"></div>
           <div id="battle-tip" class="battle-tip"></div>
+          <button id="btn-arena" class="arena-switch" type="button" aria-label="切换战斗背景" title="切换背景（足球场 / 篮球场 / 草地 / 擂台）">
+            <span class="arena-switch-dot" aria-hidden="true"></span>
+            <span id="arena-name">背景 · 足球场</span>
+            <span class="arena-switch-arrow" aria-hidden="true">↻</span>
+          </button>
 
           <div class="hud-bottom">
             <div id="desktop-skillbar" class="desktop-skillbar" aria-label="操作提示"></div>
