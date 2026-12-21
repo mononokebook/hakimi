@@ -5,9 +5,11 @@ import {
   getCostumeLook,
   getCoatTexture,
   getCostumeTexture,
+  getFurBumpTexture,
   makePlushMaterial,
   mixHex,
 } from './catLooks.js';
+import { attachFurShells, setFurShellLayers, isSoftwareGL, FUR_MAX_LAYERS } from './furShells.js';
 
 const damp = THREE.MathUtils.damp;
 const clamp = THREE.MathUtils.clamp;
@@ -109,6 +111,7 @@ export class CatModel {
     this.blinkPhase = Math.random() * 4;
     this.runPhase = Math.random() * Math.PI * 2;
     this.flinch = 0;
+    this.furJolt = 0;
     this.hissTime = 0;
     this.puffFactor = 0;
     this.time = 0;
@@ -167,6 +170,15 @@ export class CatModel {
     this.trimMat = trimMat;
     this.pawMat = pawMat;
 
+    // 毛发材质升级：细绒凹凸贴图 + 物理 sheen，侧光下能看到毛纤维起伏。
+    const furBump = getFurBumpTexture();
+    for (const m of [furBodyMat, headMat, trimMat, bellyMat, pawMat]) {
+      m.bumpMap = furBump;
+      m.bumpScale = 0.016;
+      m.roughness = Math.min(1, m.roughness + 0.02);
+      m.envMapIntensity = 0.75;
+    }
+
     // ---------- 躯干：肩胸 — 腰 — 后胯 ----------
     this.bodyGroup = new THREE.Group();
     this.visual.add(this.bodyGroup);
@@ -213,8 +225,19 @@ export class CatModel {
     if (hasCostume) this._buildSkinExtras(s, costume);
 
     this.root.traverse((o) => {
-      if (o.isMesh) o.castShadow = true;
+      if (o.isMesh && !o.userData?.isFurShell) o.castShadow = true;
     });
+
+    // 绒毛壳层：躯干、头、腮帮、耳朵、尾巴、腿外侧叠加 3 层纤维壳，画质档位决定显示层数。
+    this.furShells = attachFurShells(this.visual, { layers: FUR_MAX_LAYERS, minSize: 0.26 });
+    this.furLayers = isSoftwareGL() ? 0 : FUR_MAX_LAYERS;
+  }
+
+  /** 按画质档位设置绒毛壳层数量（0 关闭，3 最高）。 */
+  setFurLayers(layers) {
+    const n = Math.max(0, Math.min(FUR_MAX_LAYERS, layers | 0));
+    this.furLayers = n;
+    setFurShellLayers(this.furShells, n);
   }
 
   _buildHead(s, look, headMat, noseMat) {
@@ -878,14 +901,32 @@ export class CatModel {
     this.visual.scale.x = damp(this.visual.scale.x, sx, 16, ds);
     this.visual.scale.y = damp(this.visual.scale.y, sy, 16, ds);
     this.visual.scale.z = damp(this.visual.scale.z, sz, 16, ds);
+
+    // ---------- 绒毛壳层物理：呼吸、奔跑风阻、炸毛/治疗膨胀、受击抖毛 ----------
+    this.furJolt = Math.max(0, this.furJolt - step * 4.2);
+    if (this.furShells && this.furShells.length) {
+      const speedK = clamp((moving ? stride : 0) + Math.abs(lunge) * 0.25, 0, 1);
+      const puff = this.puffFactor;
+      const jolt = this.furJolt;
+      for (const s of this.furShells) {
+        if (!s.mesh.visible) continue;
+        const layerK = (s.layer + 1) / FUR_MAX_LAYERS;
+        const breathe = Math.sin(time * 2.1 + this.phase + s.phase + s.layer * 0.8) * 0.0035;
+        const wind = Math.sin(time * 11.5 + s.phase * 2 + s.layer * 0.7) * 0.012 * speedK * layerK;
+        const fluff = puff * 0.03 * layerK + jolt * 0.045 * layerK;
+        s.mesh.scale.setScalar(s.baseScale + breathe + wind + fluff);
+      }
+    }
   }
 
   playHit(strength = 1) {
     this.flinch = Math.min(1.3, this.flinch + 0.8 * strength);
+    this.furJolt = Math.min(1.2, this.furJolt + 0.75 * strength);
   }
 
   playHiss() {
     this.hissTime = 0.55;
+    this.furJolt = Math.min(1.1, this.furJolt + 0.4);
   }
 }
 

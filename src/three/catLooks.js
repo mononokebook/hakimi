@@ -381,6 +381,42 @@ export function getCostumeLook(skinId) {
   return COSTUME_LOOKS[skinId] || null;
 }
 
+let furBumpTex = null;
+
+/** 细密的程序化绒毛凹凸贴图，让猫毛在侧光下有真实纤维起伏。 */
+export function getFurBumpTexture() {
+  if (furBumpTex) return furBumpTex;
+  const size = 256;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  let s = 987654321;
+  const rnd = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  for (let i = 0; i < 5200; i++) {
+    const x = rnd() * size;
+    const y = rnd() * size;
+    const len = 3 + rnd() * 9;
+    const ang = Math.PI * 0.5 + (rnd() - 0.5) * 1.1;
+    const tone = Math.round(70 + rnd() * 130);
+    ctx.strokeStyle = `rgb(${tone},${tone},${tone})`;
+    ctx.lineWidth = 0.6 + rnd() * 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    ctx.stroke();
+  }
+  furBumpTex = new THREE.CanvasTexture(cv);
+  furBumpTex.wrapS = furBumpTex.wrapT = THREE.RepeatWrapping;
+  furBumpTex.repeat.set(3, 3);
+  furBumpTex.name = 'fur-bump';
+  return furBumpTex;
+}
+
 export function makePlushMaterial(color, opts = {}) {
   const c = new THREE.Color(color);
   const sheen = opts.sheenColor || c.clone().lerp(new THREE.Color('#fffaf0'), 0.45);

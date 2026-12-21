@@ -23,7 +23,8 @@ short_description: 暖阳四赛场·随机晨昏·雪地彩蛋·3D 联机猫猫�
 - 电脑键鼠：`WASD` 移动、**自动锁定敌方**、左键挠击、右键格挡、空格闪避、`Shift` 冲刺、`E` 哈气、`F` 蓄力挠人、`Q` 回血。
 - 手机触屏（**始终横屏**）：左侧虚拟摇杆移动，右侧攻击/防御/闪避/哈气/蓄力/回血/冲刺按钮；竖持手机时画面整体旋转 90° 铺满屏幕，不再弹出“请把手机横过来”提示；首次触摸时会尝试全屏并锁定系统横屏（支持的浏览器）。
 - 电脑和手机都有视角锁定：屏幕中央的 `LOCK ON` 准星始终对准敌方，鼠标与触屏滑动不再转动镜头，攻击朝向跟随锁定目标。
-- 右上角「设置」可调 **系统音量、打击音效音量、鼠标灵敏度**；音量与偏好保存在本机。当前锁定模式下鼠标不接管镜头，所以灵敏度滑块仅保存偏好，不会改变镜头（界面内也有说明）。
+- 右上角「设置」可调 **画质档位（画质优先 / 均衡 144fps / 性能优先）、防晕 3D 开关、系统音量、打击音效音量、鼠标灵敏度**；更改即时生效并保存在本机。当前锁定模式下鼠标不接管镜头，所以灵敏度滑块仅保存偏好，不会改变镜头（界面内也有说明）。
+- **性能与响应**：强制调用独立显卡渲染，2K 分辨率下均衡档实测约 214fps、画质优先约 211fps（未锁帧；开 144Hz 垂直同步后稳定 144fps 不撕裂）；按键本地即时预测出招，实测按键到下一帧画面约 5–10ms、预测特效生成约 0.2–1ms。战斗 HUD 中央显示实时 `FPS · 分辨率 · 渲染比例 · 防晕`。
 - 同一个链接自动识别触屏设备；电脑版与手机版可以互相联机。
 
 ## 截图预览
@@ -183,6 +184,25 @@ pnpm dev
 
 待机动作图：[舔毛](./docs/screenshots/13-idle-groom.png)、[打哈欠](./docs/screenshots/14-idle-yawn.png)、[原皮奶牛猫](./docs/screenshots/15-idle-cow.png)。
 
+## 性能、画质与响应优化
+
+> 说明：浏览器 WebGL 无法直接启用 NVIDIA DLSS（需要原生 DX12 / Vulkan 客户端）。本作采用浏览器可行的等价方案：强制独显渲染 + 动态分辨率超分缩放 + 三档画质 + 毛壳/阴影/锐度优化。144Hz 垂直同步下帧率上限为 144fps，无法同时稳定在 200fps；实测未锁帧时 2K 分辨率可达约 211–238fps，足以稳定跑满 144Hz。
+
+- **强制独立显卡**：`WebGLRenderer` 使用 `powerPreference: 'high-performance'`、`desynchronized: true`；本机实测渲染器为 `ANGLE (NVIDIA GeForce RTX 4070 Laptop GPU, Direct3D11)`，非软件渲染。
+- **三档画质（设置 → 画质与帧率）**：
+  - **画质优先 `ultra`**：3 层毛壳、3 个毛壳场景小猫、4096 阴影贴图、草地密度 100%、曝光 1.06、色彩 `saturate(1.1) contrast(1.06) brightness(1.025)`。
+  - **均衡 144fps `balanced`（默认）**：2 层毛壳（主视角猫咪）、2048 阴影贴图、草地密度 86%、曝光 1.035、色彩 `saturate(1.07) contrast(1.045) brightness(1.015)`。
+  - **性能优先 `performance`**：关闭毛壳、1024 阴影贴图、草地密度 62%、色彩 `saturate(1.04) contrast(1.03)`。
+  - 档位保存在 `localStorage['hakimi.quality']`，切换即时生效。
+- **自适应分辨率超分缩放**：战斗中以 450ms 窗口统计实际 FPS；低于目标（144Hz 屏为 144fps）的 93% 时每次将内部渲染比例降低 6%（均衡档下限 0.7，性能档 0.55，画质档 0.85），连续 3 个窗口高于 98.5% 时每次回升 4%，直到 100%；2K 屏 100% 即 2560×1440 原生渲染。无头测试的软件渲染（SwiftShader）会自动关闭毛壳与自适应缩放，并用低分辨率避免拖慢测试；真实显卡不受影响。
+- **本地输入预测（释放技能跟手）**：`BattleScene.predictAction()` 在按下按键的同一调用栈内立即播放预测动作与特效（攻击爪光、格挡护盾、回血光环、蓄力与释放爆发、哈气声波、闪避残影），并立刻发送服务端；服务端 `handleAction` 接受后不再等下一个 tick、当场广播快照（对局中快照周期由 32ms 缩短到 15ms，尽量 60Hz 下发）。收到服务端快照后若状态一致则确认并记录耗时，不一致则由服务端权威状态回滚。移动输入节流由 50ms 降到 16ms，并在按键/摇杆按下的瞬间补发一次。
+- **RTX 4070 Laptop 实测（2560×1440，dpr=1，无头 Edge 硬件加速未锁帧）**：均衡档 **213.6fps**、画质优先 **211.4fps**、性能优先 **237.8fps**，三个档位渲染比例均为 100%；按 `E` 等技能到下一帧画面约 **5.2–10.3ms**，预测特效生成 **0.2–1.0ms**，服务端权威确认同机约 33–38ms（含无头浏览器 WebSocket 调度；公网对局端到端仍取决于网络延迟与服务端 tick，不硬保证 30ms）。
+- **毛茸茸材质**：新增 [`src/three/furShells.js`](./src/three/furShells.js)，在猫猫毛绒网格外叠加 3 层纤维 alpha 毛壳（厚度 0.03，每层不同纤维密度与透明裁切阈值，主视角猫约 87 个壳层）；[`catModel.js`](./src/three/catModel.js) 毛绒材质加纤维 bump（`bumpScale 0.016`）、略增粗糙度、降低环境反射；毛壳随呼吸/奔跑/炸毛膨胀/受击 `furJolt` 抖动。毛壳共享几何且不投影，几乎不增加 CPU 负担。
+- **背景物理与画质**：[`warmArena.js`](./src/three/warmArena.js) 草地使用 `InstancedMesh` 草叶并在顶点着色器注入风场摆动（`uGrassTime/uGrassWind`），技能脉冲（攻击/哈气/蓄力释放/命中/防御/回血）产生 `windKick` 冲击波推倒草叶、摇动向日葵与彩带；地面加 128px 程序化凹凸贴图（`bumpScale 0.024`）；阴影升级为 `PCFSoftShadowMap`，bias `-0.00035`、normalBias `0.028`、radius 2；ACES 色调映射配合各档位曝光/CSS 色彩滤镜提升饱和度与锐度。
+- **防晕 3D（默认开启）**：相机跟随阻尼 13→8.5、镜头震动位移 ×0.2、准备/俯视镜头旋转幅度减半；设置中可一键关闭（`localStorage['hakimi.comfort']`），关闭后恢复更强打击震动。
+- **性能 HUD**：战斗 HUD 中央 `#hud-perf` 每 300ms 刷新一次，显示 `FPS · 渲染分辨率 · 渲染比例% · 防晕`（如 `190 FPS · 2560×1440 · 100% · 防晕`）。
+- 相关截图：[画质/防晕设置](./docs/screenshots/44-perf-settings.png)、[2K 画质优先实战（190fps）](./docs/screenshots/45-gpu-2k-grass-ultra.png)、[毛壳特写](./docs/screenshots/46-gpu-fur-closeup.png)、[选猫毛茸茸效果](./docs/screenshots/47-gpu-select-fur.png)、[草地落日实战（画质优先）](./docs/screenshots/48-gpu-battle-grass-sunset-ultra.png)。
+
 ## 界面与内容
 
 - **主菜单**：暖棕落日动态背景与细扫描线，左侧三个按钮（开始游戏 / 人机训练 / 退出），右侧是五只猫猫围绕暖色草甸地台追逐毛线球的实时 3D 动画，后方木牌写着 HAKIMI / SUNSET ARENA · 暖阳赛场。悬停放大、点击音效与扩散光效。
@@ -205,10 +225,11 @@ public/landscape-shell.js   触屏横屏外壳：始终以 844×390 横屏 ifram
 src/boot.js                 入口：桌面直接加载主程序，触屏外壳页面跳过直接加载
 src/main.js                 界面状态机、输入、事件与网络胶水
 src/style.css + styles/*    分模块样式（横屏手机适配、触屏外壳；stray.css 暖色主题、hud-p5.css 头顶 HUD、controls-v2.css 锁敌准星与设置）
-src/three/catModel.js       程序化四足猫猫/木偶、两节式四肢与多节尾巴、待机/战斗动画、皮肤
-src/three/catLooks.js       猫猫毛色/五官配色与 Canvas 毛流纹理
-src/three/battleScene.js    对战 3D 场景、锁敌越肩相机、特效、提示圈、setArena 切换背景
-src/three/warmArena.js      暖色四背景：足球场、篮球场、草地、擂台（含随机时段主题、彩带抖动、环境层与圣诞叠层调度）
+src/three/catModel.js       程序化四足猫猫/木偶、两节式四肢与多节尾巴、待机/战斗动画、皮肤、毛发受击抖动
+src/three/catLooks.js       猫猫毛色/五官配色与 Canvas 毛流/纤维凹凸纹理
+src/three/furShells.js      毛茸茸壳层：3 层纤维 alpha 毛壳与层数切换（按画质档位生效）
+src/three/battleScene.js    对战 3D 场景、锁敌越肩相机、特效、提示圈、setArena、画质档位/自适应超分/防晕/本地预测
+src/three/warmArena.js      暖色四背景：足球场、篮球场、草地、擂台（随机时段、彩带抖动、草叶风场、环境层与圣诞叠层调度）
 src/three/ambientLife.js    环境互动层：蝴蝶、小鸟、玩耍小猫、毛线球与靠近/技能受惊反应
 src/three/christmasOverlay.js 5% 圣诞雪地彩蛋：雪地、雪人、南瓜头、圣诞树、礼物、彩灯与飘雪
 src/three/arena.js          旧版雨夜霓虹街区（历史实现，当前未被引用）
@@ -238,6 +259,7 @@ node scripts/test-sim.mjs
 - 手机触屏：竖持 390×844 一打开即保持横屏（外壳 iframe 视口 844×390、整体旋转铺满、无旋转提示、旋转态点击命中）、转成 844×390 横屏后会话保留；设置面板三项滑杆及刷新后持久化、虚拟摇杆、触屏攻击/蓄力/释放、敌方居中锁定、触屏拖动不改视角、重置木偶；对局中切回竖持仍保持横屏且对局不中断（`e2e-mobile.mjs landscape`）
 - 战斗特效与随机场景：`test-artifacts/test-arena-sync.mjs`（服务端房主同步、客机拒绝、时段随机分布与 5% 彩蛋）、`test-artifacts/test-online-arena-ui.mjs`（双人浏览器：准备弹层与战斗中房主切换全房同步、客机锁定态）、`test-artifacts/test-fx-live.mjs`（真实动作触发护盾/回血/蓄力光环与技能特效、环境互动受惊）、`test-artifacts/probe-fx.mjs`（慢放抓拍斩击/蓄力爆发/哈气）。
 - 音频冒烟测试：`node scripts/test-audio.mjs` 验证菜单音乐在鼠标点击后实际播放、音频文件可加载，以及静音/总音量/打击音效音量控件。
+- 性能/预测/毛壳/背景物理：`node test-artifacts/test-perf-predict.mjs`（三档画质与防晕开关、HUD、软件/硬件毛壳层数、草地风场与 `windKick`、各技能本地预测生成时延与服务端确认）；`node test-artifacts/bench-gpu.mjs`（真实独显 2K 帧率基准，需要本机有 NVIDIA 显卡的 Edge 硬件加速环境）；`node test-artifacts/shot-fur-gpu.mjs`（真实独显高清毛壳/背景截图）。
 
 在普通终端里运行需要能启动 Edge；在 DSH 沙箱中会因命名管道权限被拦，需要以完整权限重试。
 

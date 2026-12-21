@@ -152,6 +152,51 @@ function makeFlatRing(color, opacity = 0.2) {
   return mesh;
 }
 
+const QUALITY_PRESETS = {
+  ultra: {
+    name: '画质优先',
+    dprCap: 2,
+    minScale: 0.85,
+    shadow: 4096,
+    fur: 3,
+    ambientFur: 2,
+    exposure: 1.06,
+    filter: 'saturate(1.1) contrast(1.06) brightness(1.025)',
+  },
+  balanced: {
+    name: '均衡 144fps',
+    dprCap: 1.5,
+    minScale: 0.7,
+    shadow: 2048,
+    fur: 2,
+    ambientFur: 1,
+    exposure: 1.035,
+    filter: 'saturate(1.07) contrast(1.045) brightness(1.015)',
+  },
+  performance: {
+    name: '性能优先',
+    dprCap: 1,
+    minScale: 0.55,
+    shadow: 1024,
+    fur: 0,
+    ambientFur: 0,
+    exposure: 1.0,
+    filter: 'saturate(1.04) contrast(1.03)',
+  },
+};
+
+export const QUALITY_LABELS = Object.fromEntries(
+  Object.entries(QUALITY_PRESETS).map(([k, v]) => [k, v.name]),
+);
+
+const PREDICT_MAP = {
+  attack: 'attackStart',
+  guard: 'guardStart',
+  hiss: 'hiss',
+  charge: 'chargeStart',
+  heal: 'healStart',
+};
+
 export class BattleScene {
   constructor(canvas, options = {}) {
     this.canvas = canvas;
@@ -162,13 +207,26 @@ export class BattleScene {
       antialias: true,
       alpha: false,
       powerPreference: 'high-performance',
+      desynchronized: true,
+      preserveDrawingBuffer: false,
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.touch ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.03;
+    // 识别软件渲染（无头测试环境的 SwiftShader）：自动关闭高成本毛壳/自适应降分辨率，避免测试环境卡死。
+    let gpuName = 'unknown';
+    try {
+      const gl = this.renderer.getContext();
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      gpuName = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || 'unknown');
+    } catch {
+      gpuName = 'unknown';
+    }
+    this.gpuName = gpuName;
+    this.softwareGL = /swiftshader|llvmpipe|software|basic render/i.test(gpuName);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(56, 1, 0.1, 260);
     this.camera.position.set(0, 8.5, 16);
@@ -200,15 +258,173 @@ export class BattleScene {
     this.shake = 0;
     this.overviewAngle = 0;
     this._overheadVec = new THREE.Vector3();
+
+    // 画质、帧率与响应性能状态
+    this.quality = QUALITY_PRESETS[options.quality] ? options.quality : 'balanced';
+    this.comfort = options.comfort !== false; // 默认防晕 3D 开启
+    this.targetFps = options.targetFps || 144;
+    this._preset = QUALITY_PRESETS[this.quality];
+    this.resolutionScale = 1;
+    this.width = 1;
+    this.height = 1;
+    this.adaptive = options.adaptive !== false;
+    this.displayMaxFps = 0;
+    this._adaptUpStreak = 0;
+    this._perfFrames = 0;
+    this._perfSince = 0;
+    this._frameTimeEma = 16.7;
+    this._perf = {
+      fps: 0,
+      frameMs: 0,
+      quality: this.quality,
+      comfort: this.comfort,
+      resolutionScale: 1,
+      pixelRatio: 1,
+      renderWidth: 0,
+      renderHeight: 0,
+      cssWidth: 0,
+      cssHeight: 0,
+      gpu: this.gpuName,
+      softwareGL: this.softwareGL,
+      targetFps: this.targetFps,
+      displayMaxFps: 0,
+      drawCalls: 0,
+      triangles: 0,
+      inputVisualMs: null,
+      inputConfirmMs: null,
+      lastAction: null,
+      predictions: 0,
+    };
+    this._predFx = new Map();
+    this._lastInput = null;
+    this._pendingConfirmAt = 0;
     this._boundFrame = this._frame.bind(this);
     this.resize();
+    this.applyQuality(this.quality, { silent: true });
     window.addEventListener('resize', () => this.resize());
+  }
+
+  _qualityPreset() {
+    return QUALITY_PRESETS[this.quality] || QUALITY_PRESETS.balanced;
+  }
+
+  /** 应用画质档位：色调/锐度滤镜、曝光、像素比上限、阴影分辨率、猫毛壳层层数与草丛密度。 */
+  applyQuality(name = this.quality, opts = {}) {
+    const next = QUALITY_PRESETS[name] ? name : 'balanced';
+    this.quality = next;
+    const p = this._qualityPreset();
+    this._preset = p;
+    if (!opts.keepScale) {
+      this.resolutionScale = 1;
+      this._adaptUpStreak = 0;
+      this.displayMaxFps = 0;
+    }
+    this.renderer.toneMappingExposure = p.exposure;
+    this.canvas.style.filter = p.filter;
+    this._applyPixelRatio();
+    this._applyShadows(this.softwareGL ? 1024 : p.shadow);
+    this._applyFurLayers();
+    this._applyComfort();
+    if (this.arena?.setQuality) this.arena.setQuality(this.quality);
+    this._perf.quality = this.quality;
+    return this.quality;
+  }
+
+  _applyPixelRatio() {
+    const p = this._preset || this._qualityPreset();
+    const cap = this.touch ? Math.min(p.dprCap, 1.5) : p.dprCap;
+    const base = Math.max(0.4, Math.min(window.devicePixelRatio || 1, cap) * this.resolutionScale);
+    // 软件渲染（无头 SwiftShader）只用于自动化测试：限制低分辨率避免单帧数秒拖慢测试；真实显卡不受影响
+    const dpr = this.softwareGL ? Math.min(base, 0.3) : base;
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(this.width || 1, this.height || 1, false);
+    this._currentDpr = dpr;
+    if (this._perf) {
+      this._perf.pixelRatio = dpr;
+      this._perf.renderWidth = this.renderer.domElement.width;
+      this._perf.renderHeight = this.renderer.domElement.height;
+      this._perf.resolutionScale = this.resolutionScale;
+    }
+  }
+
+  _applyShadows(size) {
+    this._shadowSize = size;
+    this.scene?.traverse((obj) => {
+      if (!obj.isLight || !obj.shadow) return;
+      const ms = obj.shadow.mapSize;
+      if (ms.x !== size) {
+        ms.set(size, size);
+        if (obj.shadow.map) {
+          obj.shadow.map.dispose();
+          obj.shadow.map = null;
+        }
+      }
+      obj.shadow.bias = -0.00035;
+      obj.shadow.normalBias = 0.028;
+      if ('radius' in obj.shadow) obj.shadow.radius = 2;
+    });
+  }
+
+  _applyFurLayers() {
+    const p = this._preset || this._qualityPreset();
+    const mainLayers = this.softwareGL ? 0 : p.fur;
+    const ambientLayers = this.softwareGL ? 0 : p.ambientFur;
+    for (const ent of this.entities.values()) {
+      if (ent.isDummy || !ent.model?.setFurLayers) continue;
+      ent.model.setFurLayers(ent.slot === this.localSlot ? mainLayers : Math.max(0, mainLayers - 1));
+    }
+    const amb = this.arena?.ambient;
+    if (amb) {
+      for (const k of amb.kittens || []) k.model?.setFurLayers?.(ambientLayers);
+      amb.sitter?.model?.setFurLayers?.(ambientLayers);
+    }
+  }
+
+  _applyComfort() {
+    this._perf.comfort = this.comfort;
+    this.canvas.classList.toggle('is-comfort', this.comfort);
+  }
+
+  setComfort(on) {
+    this.comfort = Boolean(on);
+    if (this.comfort) this.shake = Math.min(this.shake, 0.06);
+    this._applyComfort();
+    return this.comfort;
+  }
+
+  /** 标记一次本地输入：用于统计输入→画面与输入→服务端确认的耗时。 */
+  _noteLocalInput(action, predicted, t0) {
+    const dtVisual = Number((performance.now() - t0).toFixed(2));
+    this._perf.inputVisualMs = dtVisual;
+    this._perf.lastAction = action;
+    this._perf.predictions++;
+    this._lastInput = { action, predicted, t0 };
+    if (predicted) this._pendingConfirmAt = t0;
+    return dtVisual;
+  }
+
+  getPerf() {
+    return {
+      ...this._perf,
+      fps: Math.round(this._perf.fps * 10) / 10,
+      frameMs: Math.round(this._perf.frameMs * 100) / 100,
+      resolutionScale: Math.round(this.resolutionScale * 100) / 100,
+      pixelRatio: Math.round((this._currentDpr || 1) * 100) / 100,
+      renderWidth: this.renderer.domElement.width,
+      renderHeight: this.renderer.domElement.height,
+      quality: this.quality,
+      comfort: this.comfort,
+      targetFps: this.targetFps,
+      displayMaxFps: Math.round(this.displayMaxFps),
+    };
   }
 
   setActive(active) {
     this.active = active;
     if (active) {
       this.lastFrame = performance.now();
+      this._perfSince = 0;
+      this._perfFrames = 0;
       cancelAnimationFrame(this.raf);
       this.raf = requestAnimationFrame(this._boundFrame);
       this.resize();
@@ -233,6 +449,11 @@ export class BattleScene {
     this.arenaId = next;
     this.arenaTime = time;
     this.arenaFestive = festive;
+    if (this._preset) {
+      this.arena.setQuality?.(this.quality);
+      this._applyShadows(this.softwareGL ? 1024 : this._preset.shadow);
+      this._applyFurLayers();
+    }
     return next;
   }
 
@@ -260,7 +481,13 @@ export class BattleScene {
     const rect = this.canvas.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width || window.innerWidth));
     const h = Math.max(1, Math.round(rect.height || window.innerHeight));
-    this.renderer.setSize(w, h, false);
+    this.width = w;
+    this.height = h;
+    if (this._perf) {
+      this._perf.cssWidth = w;
+      this._perf.cssHeight = h;
+    }
+    this._applyPixelRatio();
     this.camera.aspect = w / h;
     this.camera.fov = this.touch && w > h ? 63 : 56;
     this.camera.updateProjectionMatrix();
@@ -539,6 +766,7 @@ export class BattleScene {
           if (ent) this._removeEntityVisual(ent);
           this._createEntity(f);
           ent = this.entities.get(f.slot);
+          this._applyFurLayers();
         }
         // 如果上一步不在战斗场景，先把可视位置对齐，避免从远处的滑入
         if (!ent.hasSnapshot) {
@@ -550,6 +778,7 @@ export class BattleScene {
           ent.targetYaw = f.yaw;
           ent.hasSnapshot = true;
         }
+        const prevState = ent.state;
         ent.targetX = f.x;
         ent.targetZ = f.z;
         ent.targetYaw = f.yaw;
@@ -560,6 +789,19 @@ export class BattleScene {
         ent.invulnRemainingMs = f.invulnRemainingMs || 0;
         ent.chargeRatio = f.chargeRatio || 0;
         ent.sprinting = Boolean(f.sprinting);
+
+        // 服务端确认了本地预测的状态：清除预测；若对手/服务端状态不同则立即回滚到权威状态。
+        if (ent.predicted && f.slot === this.localSlot) {
+          if (ent.state === ent.predicted.state) {
+            if (this._pendingConfirmAt) {
+              this._perf.inputConfirmMs = Number((performance.now() - this._pendingConfirmAt).toFixed(1));
+              this._pendingConfirmAt = 0;
+            }
+            ent.predicted = null;
+          } else if (ent.state !== prevState && ent.state !== 'idle') {
+            ent.predicted = null;
+          }
+        }
       }
     }
   }
@@ -809,6 +1051,28 @@ export class BattleScene {
           : ev.slot !== undefined
             ? this.entities.get(ev.slot)
             : null;
+
+    // 本地已即时预测播放过的同类型特效：服务端事件到达后去重，避免同一招放两次。
+    const isLocalSelf = ev.slot === this.localSlot && PREDICT_MAP[this._lastInput?.action] === ev.type;
+    if (isLocalSelf && this._pendingConfirmAt) {
+      this._perf.inputConfirmMs = Number((performance.now() - this._pendingConfirmAt).toFixed(1));
+      this._pendingConfirmAt = 0;
+    }
+    if (ev.slot === this.localSlot) {
+      const until = this._predFx.get(ev.type);
+      if (until && performance.now() <= until) {
+        this._predFx.delete(ev.type);
+        if (ev.type === 'hiss') {
+          // 预预测已经播放了自身声波；服务端事件只补充命中目标的地环与「破防!」飘字。
+          if (ev.target !== null && ev.target !== undefined) {
+            const t = this.entities.get(ev.target);
+            if (t) this._spawnGroundRing(t.x, t.z, 1.1, '#b98cff', 0.42, 0.55, 0.35);
+            if (ev.hit && t) this._float(t.x, 1.22, t.z, '破防!', 'broken');
+          }
+        }
+        return;
+      }
+    }
     switch (ev.type) {
       case 'attackStart': {
         const ent = this.entities.get(ev.slot);
@@ -1022,6 +1286,12 @@ export class BattleScene {
     ent.z = damp(ent.z, ent.targetZ, lambda, dt);
     const diff = normalizeAngle(ent.targetYaw - ent.yaw);
     ent.yaw = normalizeAngle(ent.yaw + diff * (1 - Math.exp(-18 * dt)));
+    const nowMs = performance.now();
+    if (ent.predicted && nowMs >= ent.predicted.expires) ent.predicted = null;
+    const effState = ent.predicted ? ent.predicted.state : ent.state;
+    const effAgeMs = ent.predicted ? Math.max(0, nowMs - ent.predicted.at) : ent.stateAgeMs;
+    ent.effState = effState;
+    ent.effStateAgeMs = effAgeMs;
     ent.stateAgeMs += dt * 1000;
     ent.brokenRemainingMs = Math.max(0, ent.brokenRemainingMs - dt * 1000);
     ent.invulnRemainingMs = Math.max(0, ent.invulnRemainingMs - dt * 1000);
@@ -1034,11 +1304,11 @@ export class BattleScene {
       ent.model.animate(time, dt);
     } else {
       ent.model.animate(time, dt, {
-        state: ent.state,
-        stateAgeMs: ent.stateAgeMs,
+        state: effState,
+        stateAgeMs: effAgeMs,
         speed: ent.speed,
         sprinting: ent.sprinting,
-        chargeRatio: clamp(ent.stateAgeMs / RULES.charged.maxChargeMs, 0, 1),
+        chargeRatio: clamp(effAgeMs / RULES.charged.maxChargeMs, 0, 1),
         broken: ent.brokenRemainingMs > 0,
         battle: true,
       });
@@ -1048,29 +1318,96 @@ export class BattleScene {
     }
   }
 
+  /** 本地动作预测：按下技能的这一帧就播放动画/特效，服务端确认后去重，失配则回滚。 */
+  predictAction(action) {
+    const t0 = performance.now();
+    const ent = this.entities.get(this.localSlot);
+    let predicted = false;
+    if (ent && !ent.isDummy && this.phase === 'playing' && !['dead', 'defeat'].includes(ent.state)) {
+      const state = ent.state;
+      const idle = state === 'idle';
+      const arm = (predState, ttl, fxKey, fxTtl = 320) => {
+        if (predState) {
+          ent.predicted = { state: predState, at: t0, expires: t0 + ttl };
+          ent.effState = predState;
+          ent.effStateAgeMs = 0;
+        }
+        if (fxKey) this._predFx.set(fxKey, t0 + fxTtl);
+        predicted = true;
+      };
+      if (action === 'attack') {
+        if (state === 'fcharge') {
+          arm('frelease', 280, 'chargeRelease');
+          this._spawnChargeReleaseBurst(ent.x, ent.z, ent.yaw);
+          this.shake = Math.min(0.38, this.shake + (this.comfort ? 0.05 : 0.2));
+          this._pulseArena('chargeRelease', ent.x, ent.z, 1.15);
+        } else if (idle) {
+          arm('attack', 280, 'attackStart');
+          this._spawnSlash(ent.x, ent.z, ent.yaw, {});
+          this._spawnSparks(ent.x + Math.sin(ent.yaw) * 0.7, 0.82, ent.z + Math.cos(ent.yaw) * 0.7, '#ffe0a0', 7, 0.85);
+          this._spawnImpact(ent.x + Math.sin(ent.yaw) * 0.85, 0.76, ent.z + Math.cos(ent.yaw) * 0.85, '#fff0c4', 0.75, 0.22);
+          this._pulseArena('attack', ent.x, ent.z, 0.85);
+        }
+      } else if (action === 'guard' && idle) {
+        arm('guard', 240, 'guardStart');
+        this._spawnGroundRing(ent.x, ent.z, 1.18, '#b6ecff', 0.42, 0.55, 0.45);
+        this._spawnShockwave(ent.x, ent.z, 1.45, '#b6ecff', 0.38, 1, 0.12);
+        this._spawnSparks(ent.x, 0.72, ent.z, '#cdefff', 8, 0.55);
+        if (ent.aura) ent.aura.flash = 1;
+        this._pulseArena('guard', ent.x, ent.z, 0.8);
+      } else if (action === 'hiss' && idle) {
+        arm(null, 150, 'hiss');
+        ent.model.playHiss?.();
+        this._spawnGroundRing(ent.x, ent.z, 2.6, '#d5a1ff', 0.55, 0.62, 0.22);
+        this._spawnSonicBurst(ent.x, ent.z, ent.yaw, 2.6, '#d5a1ff');
+        this._spawnShockwave(ent.x, ent.z, 2.35, '#c592ff', 0.56, 2, 0.1);
+        this._spawnSparks(ent.x + Math.sin(ent.yaw) * 0.55, 0.76, ent.z + Math.cos(ent.yaw) * 0.55, '#e4bdff', 16, 1.15);
+        this._pulseArena('hiss', ent.x, ent.z, 1.3);
+      } else if (action === 'charge' && idle) {
+        arm('fcharge', 260, 'chargeStart');
+        this._spawnGroundRing(ent.x, ent.z, 1.05, '#ffd26e', 0.45, 0.6, 0.3);
+        this._spawnSparks(ent.x, 0.55, ent.z, '#ffe08f', 9, 0.55);
+        this._pulseArena('chargeStart', ent.x, ent.z, 0.9);
+      } else if (action === 'heal' && idle) {
+        arm('heal', 260, 'healStart');
+        this._spawnHealBurst(ent.x, ent.z, false);
+        this._pulseArena('heal', ent.x, ent.z, 0.85);
+      } else if (action === 'dodge' && idle) {
+        arm('dodge', 200, null);
+        this._spawnGroundRing(ent.x, ent.z, 1.0, '#b9f0ff', 0.32, 0.45, 0.5);
+        this._spawnSparks(ent.x, 0.5, ent.z, '#c9f3ff', 7, 0.7);
+        this._pulseArena('dodge', ent.x, ent.z, 0.7);
+      }
+    }
+    this._noteLocalInput(action, predicted, t0);
+    return predicted;
+  }
+
   _updateEntityRings(ent, time, dt = 0.016) {
     const ring = ent.ring;
     const mat = ring.material;
+    const state = ent.effState || ent.state;
+    const age = ent.effStateAgeMs ?? ent.stateAgeMs;
     let showRing = false;
     let color = '#fff5c8';
     let opacity = 0.12;
     let ringScale = RULES.normal.radius;
-    if (ent.state === 'attack' && ent.stateAgeMs < RULES.normal.startupMs + RULES.normal.recoveryMs) {
+    if (state === 'attack' && age < RULES.normal.startupMs + RULES.normal.recoveryMs) {
       showRing = true;
       color = '#fff3ca';
-      opacity = 0.16 * (1 - ent.stateAgeMs / (RULES.normal.startupMs + RULES.normal.recoveryMs) * 0.55);
+      opacity = 0.16 * (1 - age / (RULES.normal.startupMs + RULES.normal.recoveryMs) * 0.55);
       ringScale = RULES.normal.radius;
-    } else if (ent.state === 'guard') {
+    } else if (state === 'guard') {
       showRing = true;
       color = '#b6e7ff';
       opacity = 0.17;
       ringScale = RULES.normal.radius + 0.1;
-    } else if (ent.state === 'heal') {
+    } else if (state === 'heal') {
       showRing = true;
       color = '#a8edbe';
       opacity = 0.13 + 0.04 * Math.sin(time * 7);
       ringScale = 1.25;
-    } else if (ent.state === 'dodge') {
+    } else if (state === 'dodge') {
       showRing = true;
       color = '#c7f2ff';
       opacity = 0.2;
@@ -1089,7 +1426,7 @@ export class BattleScene {
       mat.opacity = opacity;
     }
 
-    const broken = ent.brokenRemainingMs > 0 && ent.state !== 'dead';
+    const broken = ent.brokenRemainingMs > 0 && state !== 'dead';
     ent.brokenRing.visible = broken;
     if (broken) {
       ent.brokenRing.position.set(ent.x, 0.046, ent.z);
@@ -1098,8 +1435,8 @@ export class BattleScene {
       ent.brokenRing.scale.setScalar(1.06 + 0.04 * Math.sin(time * 5));
     }
 
-    const charging = ent.state === 'fcharge';
-    const releasing = ent.state === 'frelease';
+    const charging = state === 'fcharge';
+    const releasing = state === 'frelease';
     ent.sectorGroup.visible = charging || releasing;
     if (charging || releasing) {
       ent.sectorGroup.position.set(ent.x, 0, ent.z);
@@ -1107,7 +1444,7 @@ export class BattleScene {
       let op;
       let lineOp;
       if (charging) {
-        const p = clamp(ent.stateAgeMs / RULES.charged.maxChargeMs, 0, 1);
+        const p = clamp(age / RULES.charged.maxChargeMs, 0, 1);
         op = 0.3 + 0.42 * p + 0.08 * Math.sin(time * 9);
         lineOp = 0.38 + 0.4 * p;
       } else {
@@ -1117,7 +1454,7 @@ export class BattleScene {
       }
       ent.sectorMat.uniforms.uOpacity.value = op;
       ent.sectorMat.uniforms.uTime.value = time;
-      ent.sectorMat.uniforms.uProgress.value = clamp(ent.stateAgeMs / RULES.charged.maxChargeMs, 0, 1);
+      ent.sectorMat.uniforms.uProgress.value = clamp(age / RULES.charged.maxChargeMs, 0, 1);
       ent.sectorLineMat.opacity = lineOp;
     }
     this._updateEntityAura(ent, time, dt);
@@ -1127,9 +1464,11 @@ export class BattleScene {
   _updateEntityAura(ent, time, dt) {
     const aura = ent.aura;
     if (!aura) return;
-    const isGuard = ent.state === 'guard';
-    const isHeal = ent.state === 'heal';
-    const isCharge = ent.state === 'fcharge';
+    const effState = ent.effState || ent.state;
+    const effAge = ent.effStateAgeMs ?? ent.stateAgeMs;
+    const isGuard = effState === 'guard';
+    const isHeal = effState === 'heal';
+    const isCharge = effState === 'fcharge';
     aura.guardW = damp(aura.guardW, isGuard ? 1 : 0, isGuard ? 16 : 7, dt);
     aura.healW = damp(aura.healW, isHeal ? 1 : 0, isHeal ? 10 : 6, dt);
     aura.chargeW = damp(aura.chargeW, isCharge ? 1 : 0, isCharge ? 14 : 8, dt);
@@ -1184,7 +1523,7 @@ export class BattleScene {
 
     // ---- 蓄力 ----
     const cw = aura.chargeW;
-    const ratio = clamp(ent.stateAgeMs / RULES.charged.maxChargeMs, 0, 1);
+    const ratio = clamp(effAge / RULES.charged.maxChargeMs, 0, 1);
     for (const r of aura.chargeRings) {
       r.mesh.visible = cw > 0.015;
       if (!r.mesh.visible) continue;
@@ -1219,7 +1558,7 @@ export class BattleScene {
             this.cameraYaw = targetYaw;
             this.lockSnapPending = false;
           } else {
-            const follow = 1 - Math.exp(-13 * dt);
+            const follow = 1 - Math.exp(-(this.comfort ? 8.5 : 13) * dt);
             this.cameraYaw = normalizeAngle(
               this.cameraYaw + normalizeAngle(targetYaw - this.cameraYaw) * follow,
             );
@@ -1243,7 +1582,7 @@ export class BattleScene {
       const maxZ = RULES.arenaHalfD + 2.35;
       cx = clamp(cx, -maxX, maxX);
       cz = clamp(cz, -maxZ, maxZ);
-      const s = this.shake;
+      const s = this.shake * (this.comfort ? 0.2 : 1);
       this.camera.position.set(
         cx + (Math.random() - 0.5) * s,
         Math.max(0.38, camY) + (Math.random() - 0.5) * s,
@@ -1261,7 +1600,7 @@ export class BattleScene {
       }
     } else {
       // 准备阶段 / 等待阶段的俯视草地镜头
-      this.overviewAngle += dt * 0.08;
+      this.overviewAngle += dt * (this.comfort ? 0.04 : 0.08);
       const a = this.overviewAngle;
       this.camera.position.set(Math.sin(a) * 14, 8.5, 13.5);
       this.camera.lookAt(0, 0.7, 0);
@@ -1271,9 +1610,11 @@ export class BattleScene {
 
   _frame(now) {
     if (!this.active) return;
-    const dt = Math.max(0, Math.min(0.05, (now - this.lastFrame) / 1000));
+    const rawDt = now - this.lastFrame;
+    const dt = Math.max(0, Math.min(0.05, rawDt / 1000));
     this.lastFrame = now;
     this.time = now / 1000;
+    const t0 = performance.now();
     for (const ent of this.entities.values()) {
       this._updateEntity(ent, dt, this.time);
     }
@@ -1285,7 +1626,54 @@ export class BattleScene {
       this.scene.userData.arenaUpdate?.(dt, this.time);
     }
     this.renderer.render(this.scene, this.camera);
+
+    // ---------- 帧率统计与自适应分辨率（目标 144fps，帧率不足时降渲染分辨率，富余时回升） ----------
+    const renderMs = performance.now() - t0;
+    this._frameTimeEma = this._frameTimeEma * 0.9 + (renderMs || 1) * 0.1;
+    if (rawDt > 0 && rawDt < 500) {
+      if (!this._perfSince) this._perfSince = now;
+      this._perfFrames++;
+      const span = now - this._perfSince;
+      if (span >= 450) {
+        const fps = (this._perfFrames * 1000) / span;
+        this._perf.frames = (this._perf.frames || 0) + this._perfFrames;
+        this._perfFrames = 0;
+        this._perfSince = now;
+        this._perf.fps = fps;
+        this._perf.frameMs = 1000 / Math.max(1, fps);
+        this._perf.renderMs = renderMs;
+        this._perf.drawCalls = this.renderer.info.render.calls;
+        this._perf.triangles = this.renderer.info.render.triangles;
+        this.displayMaxFps = Math.max(this.displayMaxFps, fps);
+        this._adaptResolution(fps);
+      }
+    }
     this.raf = requestAnimationFrame(this._boundFrame);
+  }
+
+  _adaptResolution(fps) {
+    const p = this._preset || this._qualityPreset();
+    if (!this.adaptive || this.softwareGL || this.displayMaxFps < 50) return;
+    const refreshCap = Math.min(this.targetFps, this.displayMaxFps);
+    const low = refreshCap * 0.93;
+    const high = refreshCap * 0.985;
+    if (fps < low && this.resolutionScale > p.minScale) {
+      this.resolutionScale = Math.max(p.minScale, Number((this.resolutionScale - 0.06).toFixed(2)));
+      this._adaptUpStreak = 0;
+      this._applyPixelRatio();
+      this._perf.resolutionScale = this.resolutionScale;
+    } else if (fps >= high && this.resolutionScale < 1) {
+      this._adaptUpStreak++;
+      if (this._adaptUpStreak >= 3) {
+        this._adaptUpStreak = 0;
+        this.resolutionScale = Math.min(1, Number((this.resolutionScale + 0.04).toFixed(2)));
+        this._applyPixelRatio();
+        this._perf.resolutionScale = this.resolutionScale;
+      }
+    } else {
+      this._adaptUpStreak = 0;
+    }
+    this._perf.displayMaxFps = Math.round(this.displayMaxFps);
   }
 
   projectPoint(x, y, z) {

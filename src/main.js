@@ -67,6 +67,11 @@ const hitVolumeSlider = $('hit-volume-slider');
 const hitVolumeValue = $('hit-volume-value');
 const sensitivitySlider = $('mouse-sensitivity');
 const sensitivityValue = $('mouse-sensitivity-value');
+const qualityOptionsEl = $('quality-options');
+const qualityNoteEl = $('quality-note');
+const qualityStatusEl = $('quality-status');
+const comfortToggleEl = $('comfort-toggle');
+const hudPerfEl = $('hud-perf');
 const btnRematch = $('btn-rematch');
 const resultWait = $('result-wait');
 const exitScreen = $('exit-screen');
@@ -94,6 +99,11 @@ let mouseSensitivity = (() => {
   return Number.isFinite(stored) ? clamp(stored, 20, 200) : 100;
 })();
 const keys = new Set();
+let qualityPreset = (() => {
+  const stored = localStorage.getItem('hakimi.quality');
+  return ['ultra', 'balanced', 'performance'].includes(stored) ? stored : 'balanced';
+})();
+let comfortMode = localStorage.getItem('hakimi.comfort') !== '0';
 const SKILL_ACTIONS = ['attack', 'guard', 'dodge', 'sprint', 'hiss', 'charge', 'heal'];
 const SKILL_COSTS = {
   attack: 0,
@@ -154,6 +164,9 @@ const menuScene = new MenuScene($('menu-canvas'));
 const selectScene = new SelectScene($('select-canvas'));
 const battleScene = new BattleScene(battleCanvas, {
   touch: isTouch,
+  quality: qualityPreset,
+  comfort: comfortMode,
+  targetFps: 144,
   callbacks: { onFloatText: handleFloatText },
 });
 const resultScene = new ResultScene($('result-canvas'));
@@ -338,6 +351,60 @@ function syncAudioUi() {
   btnMute.classList.toggle('is-muted', audio.muted);
   btnMute.setAttribute('aria-pressed', String(audio.muted));
   btnMute.setAttribute('aria-label', audio.muted ? '取消静音' : '静音');
+  syncQualityUi();
+}
+
+const QUALITY_NAMES = { ultra: '画质优先', balanced: '均衡 144fps', performance: '性能优先' };
+
+function syncQualityUi() {
+  if (qualityOptionsEl) {
+    for (const btn of qualityOptionsEl.querySelectorAll('.quality-pill')) {
+      const active = btn.dataset.quality === qualityPreset;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+  }
+  if (qualityStatusEl) qualityStatusEl.textContent = QUALITY_NAMES[qualityPreset] || '均衡 144fps';
+  if (qualityNoteEl) {
+    const notes = {
+      ultra: '画质优先：3 层猫毛壳、4K 阴影、原彩渲染与更强锐度；目标 144fps，帧率不足时在 85%–100% 分辨率间自适应。适合 RTX 4070 等独显。',
+      balanced: '均衡 144fps：2 层猫毛壳、2K 阴影、自适应超分；帧率不足时自动降低渲染分辨率，富余时回升，在真实感与高帧率间平衡。',
+      performance: '性能优先：关闭毛壳、1K 阴影与更低渲染分辨率下限，优先保证团战和低配设备的流畅度。',
+    };
+    qualityNoteEl.textContent = notes[qualityPreset] || notes.balanced;
+  }
+  if (comfortToggleEl) {
+    comfortToggleEl.classList.toggle('is-on', comfortMode);
+    comfortToggleEl.setAttribute('aria-checked', String(comfortMode));
+  }
+}
+
+function setQualityPreset(name, { announce = false } = {}) {
+  if (!QUALITY_NAMES[name]) return;
+  qualityPreset = name;
+  localStorage.setItem('hakimi.quality', name);
+  battleScene.applyQuality(name);
+  syncQualityUi();
+  if (announce) showToast(`画质已切换：${QUALITY_NAMES[name]}`, 'good', 1900);
+}
+
+function setComfortMode(on, { announce = false } = {}) {
+  comfortMode = Boolean(on);
+  localStorage.setItem('hakimi.comfort', comfortMode ? '1' : '0');
+  battleScene.setComfort(comfortMode);
+  syncQualityUi();
+  if (announce) showToast(comfortMode ? '防晕 3D 已开启：镜头更平稳' : '防晕 3D 已关闭：恢复完整打击震动', 'info', 1900);
+}
+
+function updatePerfHud() {
+  if (!hudPerfEl) return;
+  if (currentScreen !== 'battle' || !lastState) {
+    hudPerfEl.textContent = '-- FPS · 2K';
+    return;
+  }
+  const p = battleScene.getPerf();
+  const fps = p.fps > 0 ? Math.round(p.fps) : '--';
+  hudPerfEl.textContent = `${fps} FPS · ${p.renderWidth}×${p.renderHeight} · ${Math.round(p.resolutionScale * 100)}%${p.comfort ? ' · 防晕' : ''}`;
 }
 
 /* ---------------------------- 菜单里的静态元素 ---------------------------- */
@@ -1123,6 +1190,9 @@ function onSocketClose() {
 /* ------------------------------ 输入系统 ------------------------------ */
 function sendAction(action) {
   if (!lastState || lastState.phase !== 'playing' || currentScreen !== 'battle') return;
+  // 关键：先在同一帧内做本地动作预测（动画/特效即时出现），再发送给服务端校验同步。
+  // 这样玩家按键→画面的本地反馈不依赖网络 RTT，可稳定控制在 1 帧内（144Hz 约 7ms，60Hz 约 16ms）。
+  battleScene.predictAction?.(action);
   net.send({ type: 'action', action });
 }
 
@@ -1159,10 +1229,14 @@ function buildInputMessage() {
   };
 }
 
-function sendInputNow() {
+let lastInputSentAt = 0;
+function sendInputNow(force = false) {
   if (!lastState) return;
   const phase = lastState.phase;
   if (currentScreen === 'battle' && (phase === 'playing' || phase === 'countdown')) {
+    const now = performance.now();
+    if (!force && now - lastInputSentAt < 10) return;
+    lastInputSentAt = now;
     net.send(buildInputMessage());
   }
 }
@@ -1210,15 +1284,18 @@ function setupTouchControls() {
       // ignore
     }
     updateJoystickFromEvent(e);
+    sendInputNow(true);
   });
   zone.addEventListener('pointermove', (e) => {
     if (e.pointerId !== joyPointerId) return;
     e.preventDefault();
     updateJoystickFromEvent(e);
+    sendInputNow();
   });
   const endJoy = (e) => {
     if (e.pointerId !== joyPointerId) return;
     resetJoystick();
+    sendInputNow(true);
   };
   zone.addEventListener('pointerup', endJoy);
   zone.addEventListener('pointercancel', endJoy);
@@ -1244,11 +1321,13 @@ function setupTouchControls() {
     }
     touchSprint = false;
     sprintBtn.classList.remove('is-held');
+    sendInputNow(true);
   };
   sprintBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     touchSprint = true;
     sprintBtn.classList.add('is-held');
+    sendInputNow(true);
     try {
       sprintBtn.setPointerCapture(e.pointerId);
     } catch {
@@ -1309,7 +1388,9 @@ function setupKeyboard() {
       }
       if (currentScreen !== 'battle') return;
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
+        const isNew = !keys.has(e.code);
         keys.add(e.code);
+        if (isNew) sendInputNow(true);
       }
       if (e.code === 'Space') {
         e.preventDefault();
@@ -1325,8 +1406,9 @@ function setupKeyboard() {
     { passive: false },
   );
   window.addEventListener('keyup', (e) => {
-    keys.delete(e.code);
+    const had = keys.delete(e.code);
     if (e.code === 'Space') keys.delete('Space');
+    if (had) sendInputNow(true);
   });
   window.addEventListener('blur', () => {
     keys.clear();
@@ -1366,6 +1448,15 @@ function bindUi() {
     mouseSensitivity = clamp(Number(sensitivitySlider.value), 20, 200);
     localStorage.setItem('hakimi.mouseSensitivity', String(Math.round(mouseSensitivity)));
     syncAudioUi();
+  });
+  qualityOptionsEl?.addEventListener('click', (e) => {
+    const pill = e.target.closest?.('.quality-pill');
+    if (!pill || !pill.dataset.quality) return;
+    if (pill.dataset.quality === qualityPreset) return;
+    setQualityPreset(pill.dataset.quality, { announce: true });
+  });
+  comfortToggleEl?.addEventListener('click', () => {
+    setComfortMode(!comfortMode, { announce: true });
   });
 
   $('btn-start').addEventListener('click', () => openRoomModal());
@@ -1522,7 +1613,9 @@ function init() {
   net.connect();
 
   setInterval(updateUiClock, 100);
-  setInterval(sendInputNow, 50);
+  // 移动输入 60Hz 发送（16ms），并在按键/摇杆事件发生时立即补发一次，降低移动响应延迟。
+  setInterval(() => sendInputNow(), 16);
+  setInterval(updatePerfHud, 300);
   // 每帧跟随投影：血条/哈气条钉在猫头顶上，而不是固定在屏幕角落。
   const overheadLoop = () => {
     refreshOverheadHud();
@@ -1548,7 +1641,18 @@ function init() {
       hitVolume: audio.hitVolume,
       muted: audio.muted,
       mouseSensitivity,
+      quality: qualityPreset,
+      comfort: comfortMode,
     }),
+    getPerf: () => battleScene.getPerf(),
+    setQuality: (name) => {
+      setQualityPreset(name);
+      return qualityPreset;
+    },
+    setComfort: (on) => {
+      setComfortMode(on);
+      return comfortMode;
+    },
   };
 }
 

@@ -2398,6 +2398,8 @@ function buildBasketball(root, kit, fx) {
     sf.position.set(x, 0, z);
     sf.rotation.y = ry;
     root.add(sf);
+    // 向日葵会随风轻摆，技能冲击时摆动幅度加大。
+    fx.swayers.push({ obj: sf, phase: x * 0.61 + z * 0.43, rotX: 0, rotZ: 0 });
   }
 
   const basketballLights = {
@@ -2710,6 +2712,8 @@ function buildGrass(root, kit, fx) {
     sf.position.set(x, 0, z);
     sf.rotation.y = ry;
     root.add(sf);
+    // 向日葵会随风轻摆，技能冲击时摆动幅度加大。
+    fx.swayers.push({ obj: sf, phase: x * 0.61 + z * 0.43, rotX: 0, rotZ: 0 });
   }
 
   // 草丛（InstancedMesh）
@@ -2718,7 +2722,28 @@ function buildGrass(root, kit, fx) {
     const tuftGeo = new THREE.ConeGeometry(0.065, 0.46, 4);
     tuftGeo.translate(0, 0.23, 0);
     const tuftMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, flatShading: true });
+    fx.windUniforms = { time: { value: 0 }, wind: { value: 0.26 } };
+    tuftMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uGrassTime = fx.windUniforms.time;
+      shader.uniforms.uGrassWind = fx.windUniforms.wind;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uGrassTime;\nuniform float uGrassWind;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          #ifdef USE_INSTANCING
+            float gH = max(position.y, 0.0);
+            float gPhase = instanceMatrix[3].x * 0.55 + instanceMatrix[3].z * 0.4;
+            float gGust = uGrassWind * (0.6 + 0.4 * sin(uGrassTime * 3.1 + gPhase * 2.0));
+            transformed.x += sin(uGrassTime * 1.9 + gPhase) * (0.032 + gGust * 0.14) * gH;
+            transformed.z += cos(uGrassTime * 1.5 + gPhase * 1.3) * (0.022 + gGust * 0.10) * gH;
+          #endif`,
+        );
+    };
+    tuftMat.customProgramCacheKey = () => 'hakimi-grass-wind-v1';
     const inst = new THREE.InstancedMesh(tuftGeo, tuftMat, count);
+    fx.grassInst = inst;
+    fx.grassBaseCount = count;
     const dummy = new THREE.Object3D();
     const colors = ['#a99a46', '#c0ab52', '#8f8a3e', '#c9a255', '#9f9a46', '#b6a04a'];
     const color = new THREE.Color();
@@ -3217,6 +3242,36 @@ function disposeObject(root, ownedTextures) {
   });
 }
 
+function makeGroundBumpTexture() {
+  const size = 128;
+  const data = new Uint8Array(size * size * 4);
+  let s = 778899;
+  const rnd = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      const grain = Math.sin(x * 1.7 + y * 0.6) * 9 + Math.sin(y * 2.3 - x * 0.4) * 7 + (rnd() - 0.5) * 34;
+      const v = Math.max(0, Math.min(255, 128 + grain));
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+      data[i + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 8);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  tex.name = 'ground-micro-bump';
+  return tex;
+}
+
 export function buildWarmArena(scene, id, opts = {}) {
   const arenaId = WARM_ARENA_IDS.includes(id) ? id : WARM_ARENA_IDS[0];
   const timeId = WARM_TIME_IDS.includes(opts.time) ? opts.time : 'sunset';
@@ -3237,6 +3292,11 @@ export function buildWarmArena(scene, id, opts = {}) {
     clouds: [],
     motes: [],
     updaters: [],
+    swayers: [],
+    windKick: 0,
+    windUniforms: null,
+    grassInst: null,
+    grassBaseCount: 0,
     timeId,
     timeTheme: resolveTimeTheme(timeId),
     festive,
@@ -3244,6 +3304,15 @@ export function buildWarmArena(scene, id, opts = {}) {
   };
   const builder = BUILDERS[arenaId] || buildFootball;
   const info = builder(root, kit, fx);
+
+  // 地面微凹凸：让草地/木地板/球场在侧光下有细颗粒质感，阴影过渡更真实。
+  const groundBump = makeGroundBumpTexture();
+  ownedTextures.push(groundBump);
+  if (info.field && info.field.material) {
+    info.field.material.bumpMap = groundBump;
+    info.field.material.bumpScale = 0.024;
+    info.field.material.needsUpdate = true;
+  }
 
   // 环境互动层：蝴蝶、小鸟、玩耍的小猫（受技能与靠近影响）
   const ambient = createAmbientLife(root, { arenaId, timeId, festive });
@@ -3262,6 +3331,15 @@ export function buildWarmArena(scene, id, opts = {}) {
   scene.fog = new THREE.Fog(info.fog.color, info.fog.near, info.fog.far);
 
   const update = (dt, time, entities) => {
+    fx.windKick = Math.max(0, fx.windKick - dt * 2.3);
+    if (fx.windUniforms) {
+      fx.windUniforms.time.value = time;
+      fx.windUniforms.wind.value = 0.26 + fx.windKick;
+    }
+    for (const sw of fx.swayers) {
+      sw.obj.rotation.z = (sw.rotZ || 0) + Math.sin(time * 1.6 + sw.phase) * (0.022 + fx.windKick * 0.085);
+      sw.obj.rotation.x = (sw.rotX || 0) + Math.cos(time * 1.3 + sw.phase * 1.2) * (0.012 + fx.windKick * 0.045);
+    }
     for (const b of fx.buntings) b.update(time);
     for (const c of fx.clouds) {
       c.group.position.x = c.baseX + Math.sin(time * c.speed + c.phase) * c.amp;
@@ -3275,10 +3353,19 @@ export function buildWarmArena(scene, id, opts = {}) {
     if (['attack', 'hiss', 'chargeRelease', 'hit', 'guard', 'heal'].includes(kind)) {
       const base = kind === 'chargeRelease' ? 0.95 : kind === 'hiss' ? 0.62 : 0.4;
       for (const b of fx.buntings) b.kick?.(base * Math.min(1.6, power));
+      fx.windKick = Math.min(1.45, fx.windKick + base * 1.35 * Math.min(1.5, power));
     }
     ambient.pulse(kind, x, z, power);
   };
   scene.userData.arenaUpdate = update;
+
+  /** 画质档位：调整草丛密度与风场细节（不重建场景）。 */
+  const setQuality = (level = 'balanced') => {
+    const ratio = level === 'ultra' ? 1 : level === 'performance' ? 0.62 : 0.86;
+    if (fx.grassInst && fx.grassBaseCount) {
+      fx.grassInst.count = Math.max(24, Math.round(fx.grassBaseCount * ratio));
+    }
+  };
 
   const baseMeta = getArenaMeta(arenaId);
   return {
@@ -3298,6 +3385,15 @@ export function buildWarmArena(scene, id, opts = {}) {
     ambient,
     update,
     pulse,
+    setQuality,
+    getPhysics: () => ({
+      windKick: fx.windKick,
+      grassCount: fx.grassInst?.count || 0,
+      grassBaseCount: fx.grassBaseCount,
+      swayers: fx.swayers.length,
+      hasWindUniforms: Boolean(fx.windUniforms),
+      groundBump: Boolean(info.field?.material?.bumpMap),
+    }),
     dispose() {
       if (scene.userData.arenaUpdate === update) scene.userData.arenaUpdate = null;
       if (scene.fog) scene.fog = null;

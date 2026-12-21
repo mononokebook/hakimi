@@ -289,7 +289,7 @@ function tickRoom(room, now) {
   if (room.closed) return;
   const periodic =
     room.phase === 'playing'
-      ? now - room.lastBroadcastAt >= 32
+      ? now - room.lastBroadcastAt >= 15
       : room.phase === 'countdown'
         ? now - room.lastBroadcastAt >= 100
         : room.phase === 'selecting'
@@ -437,7 +437,9 @@ function handlePlayerAction(client, msg, now) {
   if (!room || room.phase !== 'playing') return;
   const action = String(msg.action || '');
   if (!['attack', 'guard', 'dodge', 'hiss', 'charge', 'heal'].includes(action)) return;
-  handleAction(room, client.slot, action, now);
+  const ok = handleAction(room, client.slot, action, now);
+  // 动作结果立刻广播，不再等下一个 60Hz tick，减少按键到服务端回包的等待。
+  if (ok) broadcastRoom(room, now);
 }
 
 function handleRematch(client, now) {

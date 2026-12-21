@@ -280,6 +280,19 @@
   font-weight: 700;
 }
 
+.perf-readout {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(20, 17, 30, 0.24);
+  color: rgba(255, 236, 205, 0.78);
+  font-size: 9.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .battle-banner {
   position: absolute;
   left: 50%;
