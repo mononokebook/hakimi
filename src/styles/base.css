@@ -20,7 +20,9 @@
   --shadow-card: 0 24px 60px rgba(58, 38, 25, 0.12);
   --line: rgba(44, 35, 46, 0.16);
   --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
 
 * {

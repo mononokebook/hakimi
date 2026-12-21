@@ -15,7 +15,7 @@ short_description: 雨夜霓虹巷的 3D 联机猫猫格斗游戏
 
 - **在线试玩：<https://hakimi-production.up.railway.app>**（实时更新自 GitHub `main`）
 - 电脑键鼠：`WASD` 移动、**自动锁定敌方**、左键挠击、右键格挡、空格闪避、`Shift` 冲刺、`E` 哈气、`F` 蓄力挠人、`Q` 回血。
-- 手机触屏（**横屏**）：左侧虚拟摇杆移动，右侧攻击/防御/闪避/哈气/蓄力/回血/冲刺按钮；竖屏会提示旋转手机。
+- 手机触屏（**始终横屏**）：左侧虚拟摇杆移动，右侧攻击/防御/闪避/哈气/蓄力/回血/冲刺按钮；竖持手机时画面整体旋转 90° 铺满屏幕，不再弹出“请把手机横过来”提示；首次触摸时会尝试全屏并锁定系统横屏（支持的浏览器）。
 - 电脑和手机都有视角锁定：屏幕中央的 `LOCK ON` 准星始终对准敌方，鼠标与触屏滑动不再转动镜头，攻击朝向跟随锁定目标。
 - 右上角「设置」可调 **系统音量、打击音效音量、鼠标灵敏度**；音量与偏好保存在本机。当前锁定模式下鼠标不接管镜头，所以灵敏度滑块仅保存偏好，不会改变镜头（界面内也有说明）。
 - 同一个链接自动识别触屏设备；电脑版与手机版可以互相联机。
@@ -38,11 +38,11 @@ short_description: 雨夜霓虹巷的 3D 联机猫猫格斗游戏
 |---|---|
 | ![手机横屏对战](./docs/screenshots/11-mobile-landscape-battle.png) | ![手机设置](./docs/screenshots/10-mobile-settings.png) |
 
-| 竖屏旋转提示 | 手机主菜单 |
+| 竖持保持横屏（整体旋转） | 手机主菜单 |
 |---|---|
-| ![竖屏旋转提示](./docs/screenshots/09-mobile-portrait-gate.png) | ![手机主菜单](./docs/screenshots/18-mobile-menu.png) |
+| ![竖持保持横屏](./docs/screenshots/09-mobile-portrait-landscape.png) | ![手机主菜单](./docs/screenshots/18-mobile-menu.png) |
 
-手机横屏、设置面板与竖屏旋转提示截图在 [`docs/screenshots`](./docs/screenshots)。
+手机横屏、设置面板与竖持强制横屏画面截图在 [`docs/screenshots`](./docs/screenshots)。
 
 ## 美术方向：雨夜霓虹街区
 
@@ -132,9 +132,9 @@ pnpm dev
 
 - **自动锁敌**：`BattleScene.getAimYaw()` 始终指向敌方位置（训练场为木偶），相机每帧 `lookAt` 敌方，中央 P5 黄色准星显示 `LOCK ON`。相机站位在己方猫身后平滑环绕，移动与攻击朝向共用同一锁定 yaw。
 - **鼠标不再转视角**：已移除 Pointer Lock 与 `mousemove` 转向；鼠标左键 / 右键继续负责挠击 / 格挡，点击画面不会再锁定鼠标。手机端空白区域拖动也不再转镜头。
-- **手机横屏**：触屏设备竖屏时显示「请把手机横过来」遮罩；支持的浏览器会尝试锁定横屏。横屏下左侧摇杆移动，右侧排列攻击、防御、闪避、哈气、蓄力、回血和冲刺。
+- **手机始终横屏**：触屏设备由横屏外壳（`public/landscape-shell.js`）在 iframe 中以 844×390 横屏视口运行，竖持时整体旋转 90° 铺满屏幕，已移除「请把手机横过来」提示；首次触摸时支持的浏览器会尝试全屏并锁定系统横屏，转成横屏后外壳自动取消旋转且不中断对局。横屏下左侧摇杆移动，右侧排列攻击、防御、闪避、哈气、蓄力、回血和冲刺。
 - **设置按钮**：全局右上角齿轮「设置」打开面板，包含系统音量（BGM + 全部音效总音量）、打击音效音量（挠击、受击、哈气、蓄力等战斗音效独立缩放）与鼠标灵敏度（20–200%）；调节即时生效并写入 `localStorage`。另有静音开关。视角锁定模式下鼠标不接管镜头，因此灵敏度滑块只保存偏好，不会改变镜头。
-- 实现：`src/audio.js`（`hitVolume` / `setHitVolume`）、`src/main.js`（设置面板、锁敌 HUD 与输入）、`src/three/battleScene.js`（锁敌相机）、`src/styles/controls-v2.css`（准星、设置面板、横屏提示）。
+- 实现：`src/audio.js`（`hitVolume` / `setHitVolume`）、`src/main.js`（设置面板、锁敌 HUD 与输入）、`src/three/battleScene.js`（锁敌相机）、`src/styles/controls-v2.css`（准星、设置面板）、`public/landscape-shell.js` + `src/styles/landscape-shell.css`（触屏横屏外壳）。
 
 ## 猫咪姿态与动作（贴近现实修订）
 
@@ -168,9 +168,11 @@ pnpm dev
 ## 目录结构
 
 ```text
-index.html                  页面骨架
+index.html                  页面骨架（含触屏横屏外壳入口）
+public/landscape-shell.js   触屏横屏外壳：始终以 844×390 横屏 iframe 加载游戏，竖持时整体旋转铺满
+src/boot.js                 入口：桌面直接加载主程序，触屏外壳页面跳过直接加载
 src/main.js                 界面状态机、输入、事件与网络胶水
-src/style.css + styles/*    分模块样式（横屏手机适配、旋转提示；stray.css 雨夜主题、hud-p5.css 头顶 HUD、controls-v2.css 锁敌准星与设置）
+src/style.css + styles/*    分模块样式（横屏手机适配、触屏外壳；stray.css 雨夜主题、hud-p5.css 头顶 HUD、controls-v2.css 锁敌准星与设置）
 src/three/catModel.js       程序化四足猫猫/木偶、两节式四肢与多节尾巴、待机/战斗动画、皮肤
 src/three/catLooks.js       猫猫毛色/五官配色与 Canvas 毛流纹理
 src/three/battleScene.js    对战 3D 场景、锁敌越肩相机、特效、提示圈
@@ -198,7 +200,7 @@ node scripts/test-sim.mjs
 
 - 双人建房 → 同号加入 → 选猫 → 准备 → 倒计时 → 战斗 → 击杀 → 胜负结算 → 再来一局（`e2e-flow.mjs`、`e2e-gameplay.mjs`）
 - 单人训练、倒计时横幅、横移方向、自动锁敌（敌方投影在屏幕中心）、鼠标移动不再改变镜头且无 Pointer Lock（`e2e-training.mjs`）
-- 844×390 横屏手机触屏：设置面板三项滑杆及刷新后持久化、虚拟摇杆、触屏攻击/蓄力/释放、敌方居中锁定、触屏拖动不改视角、重置木偶、竖屏旋转遮罩（`e2e-mobile.mjs landscape`）
+- 手机触屏：竖持 390×844 一打开即保持横屏（外壳 iframe 视口 844×390、整体旋转铺满、无旋转提示、旋转态点击命中）、转成 844×390 横屏后会话保留；设置面板三项滑杆及刷新后持久化、虚拟摇杆、触屏攻击/蓄力/释放、敌方居中锁定、触屏拖动不改视角、重置木偶；对局中切回竖持仍保持横屏且对局不中断（`e2e-mobile.mjs landscape`）
 - 音频冒烟测试：`node scripts/test-audio.mjs` 验证菜单音乐在鼠标点击后实际播放、音频文件可加载，以及静音/总音量/打击音效音量控件。
 
 在普通终端里运行需要能启动 Edge；在 DSH 沙箱中会因命名管道权限被拦，需要以完整权限重试。

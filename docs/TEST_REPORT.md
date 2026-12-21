@@ -4,16 +4,25 @@
 
 > 最新交互以本节为准；下面保留的早期竖屏/鼠标转视角记录属于历史迭代，已在 2026-12-21 被自动锁敌、横屏专用与设置面板取代。
 
-## 2026-12-21 最新验证：锁敌 / 手机横屏 / 设置
+## 2026-12-21 追加更新：取消竖屏提示，触屏设备始终横屏
+
+- 删除 `#rotate-device` 遮罩和 `rotate-phone` 动画，`index.html` 不再包含「请把手机横过来」提示。
+- 新增 `public/landscape-shell.js` + `src/boot.js`：触屏设备（`?touch=1` 或 `pointer: coarse`）由外壳 iframe 以 844×390 的横屏视口加载游戏；竖持时外壳把 844×390 的 iframe 顺时针旋转 90° 铺满屏幕，手机转成横屏后自动取消旋转，全程不刷新 iframe、不中断会话。桌面端仍直接加载 `src/main.js`，行为不变。
+- 首次触摸且处于竖持时，支持的浏览器（如 Android Chrome）会尝试进入全屏并调用 `screen.orientation.lock('landscape')`；不支持或被拒时静默退回 CSS 旋转横屏。父页面安全区内边距会转发给游戏 iframe 的 `--safe-top/right/bottom/left`。
+- `node scripts/e2e-mobile.mjs landscape` exit 0：竖持 390×844 打开时游戏 iframe 内视口即为 844×390 横屏、无 `#rotate-device`，旋转状态下点击设置/完成命中正确；转成 844×390 后同一 iframe 会话保留；完整横屏流程（设置持久化、选猫、训练、摇杆、锁定、普攻 12、蓄力 42、重置）通过；对局中切回 390×844 竖持仍为旋转横屏、`screen=battle/phase=playing` 不中断。
+- 回归：`test-sim.mjs` 16/16、`e2e-training.mjs`、`e2e-gameplay.mjs`、`e2e-flow.mjs`、`test-audio.mjs` 全部通过；`npm run build` 通过，Vite dev 桌面与触屏外壳均正常。
+- 截图：`docs/screenshots/09-mobile-portrait-landscape.png`（竖持打开即横屏的主菜单）、`20-mobile-portrait-battle.png`（对局中竖持仍横屏）。
+
+## 2026-12-21 验证：锁敌 / 手机横屏 / 设置
 
 - `node scripts/e2e-training.mjs`：敌方投影坐标为屏幕正中心（1440×900 下 `720,450`）；鼠标移动到其他位置后，`getAimYaw()` 与相机 yaw 不变，`document.pointerLockElement` 为 `null`。D 横移、Q 回血、E 哈气、鼠标左键攻击及猫叫音效仍通过。
-- `node scripts/e2e-mobile.mjs landscape`：844×390 横屏，竖屏时显示「请把手机横过来」遮罩；左侧摇杆（`x=18..176`）与右侧技能区（`x=538..832`）分列两边。木偶投影固定为屏幕中心（`422,195`）；触屏空白处拖动不改变 yaw/cameraYaw；摇杆前推 z `-2.6 → 1.4`；触屏普攻伤害 12、蓄力伤害 42、重置木偶成功。
+- `node scripts/e2e-mobile.mjs landscape`：844×390 横屏；左侧摇杆（`x=18..176`）与右侧技能区（`x=538..832`）分列两边。木偶投影固定为屏幕中心（`422,195`）；触屏空白处拖动不改变 yaw/cameraYaw；摇杆前推 z `-2.6 → 1.4`；触屏普攻伤害 12、蓄力伤害 42、重置木偶成功。（当时竖屏显示遮罩；现已由上方追加更新改为横屏外壳强制横屏。）
 - 设置面板：标签为「系统音量 / 打击音效音量 / 鼠标灵敏度」，设为 60 / 40 / 150 后 `audio.volume=0.6`、`audio.hitVolume=0.4`、`localStorage.hakimi.mouseSensitivity=150`；刷新后设置和滑杆从 localStorage 恢复，再还原默认。
 - `node scripts/e2e-gameplay.mjs`（双人）：行走后锁定目标仍在屏幕中心；普攻 100→85.8、破防增伤 21.9、结算与再来一局通过，无 Pointer Lock。
 - `node scripts/e2e-flow.mjs`：建房到开战完整流程 exit 0；镜头锁定时 `pointerLock=null`。
 - `node scripts/test-audio.mjs`：打开设置面板后静音、总音量 30（BGM 0.19）、打击音效 40 均生效；9 个真实猫叫 WAV 全部解码成功。
 - 视角锁定时己方头顶血条自动向左让位，P5 引导线改为斜向并仍以菱形锚定猫头；截图中敌方与中心 `LOCK ON` 准星均可见。
-- 截图已更新：`01-main-menu.png`、`03-battle-start.png`、`09-mobile-portrait-gate.png`、`10-mobile-settings.png`、`11-mobile-landscape-battle.png`、`18-mobile-menu.png`、`19-mobile-charge.png` 等。
+- 截图已更新：`01-main-menu.png`、`03-battle-start.png`、`10-mobile-settings.png`、`11-mobile-landscape-battle.png`、`18-mobile-menu.png`、`19-mobile-charge.png` 等（原 `09-mobile-portrait-gate.png` 已由 `09-mobile-portrait-landscape.png` 取代）。
 
 ## 规则级模拟测试
 

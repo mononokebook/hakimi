@@ -269,7 +269,7 @@
 /* ------------------------------ 触屏 / 横屏 ------------------------------ */
 .is-touch .settings-trigger {
   top: max(8px, var(--safe-top));
-  right: max(10px, env(safe-area-inset-right, 0px));
+  right: max(10px, var(--safe-right));
   min-height: 34px;
   gap: 5px;
   padding: 5px 10px 5px 8px;
@@ -278,88 +278,6 @@
 
 .is-touch .settings-gear {
   font-size: 14px;
-}
-
-.rotate-device {
-  display: none;
-}
-
-@media (orientation: portrait) {
-  body.is-touch .rotate-device {
-    position: fixed;
-    inset: 0;
-    z-index: 1200;
-    display: grid;
-    place-items: center;
-    padding: 24px;
-    color: #ffe0ad;
-    text-align: center;
-    background:
-      radial-gradient(circle at 50% 38%, rgba(32, 91, 84, 0.55), transparent 48%),
-      linear-gradient(160deg, #071417 0%, #0b1c1e 55%, #1b1014 100%);
-  }
-}
-
-.rotate-device-card {
-  max-width: 300px;
-  padding: 26px 24px 24px;
-  border: 1px solid rgba(255, 206, 137, 0.32);
-  border-radius: 18px;
-  background: rgba(4, 12, 15, 0.62);
-  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.38);
-}
-
-.rotate-device-icon {
-  position: relative;
-  width: 46px;
-  height: 78px;
-  margin: 0 auto 22px;
-  border: 3px solid #ffd48b;
-  border-radius: 10px;
-  box-shadow: 0 0 24px rgba(255, 178, 86, 0.22);
-  animation: rotate-phone 2.4s ease-in-out infinite;
-}
-
-.rotate-device-icon::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: 4px;
-  width: 16px;
-  height: 3px;
-  border-radius: 3px;
-  background: currentColor;
-  transform: translateX(-50%);
-}
-
-.rotate-device-card h2 {
-  margin: 0;
-  font-family: var(--display);
-  font-size: 30px;
-  font-weight: 400;
-  line-height: 1.2;
-}
-
-.rotate-device-card p {
-  margin: 10px 0 0;
-  color: #c4d3cd;
-  font-size: 13px;
-  line-height: 1.65;
-}
-
-.rotate-device-card small {
-  display: block;
-  margin-top: 20px;
-  color: #ffbf76;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.2em;
-}
-
-@keyframes rotate-phone {
-  0%, 18% { transform: rotate(0deg); }
-  52%, 86% { transform: rotate(90deg); }
-  100% { transform: rotate(0deg); }
 }
 
 @media (orientation: landscape) and (max-height: 540px) {

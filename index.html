@@ -10,6 +10,9 @@
     <meta name="description" content="哈基米 — 雨夜霓虹街巷里的 1v1 联机 3D 猫猫格斗游戏" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>哈基米 · 霓虹雨巷 1v1</title>
+    <!-- 触屏设备：横屏外壳（始终横屏显示，去掉竖屏提示） -->
+    <script src="/landscape-shell.js"></script>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <div id="app" class="app">
@@ -336,15 +339,7 @@
 
       <div id="toast-root" class="toast-root" aria-live="assertive"></div>
       <div id="connection-note" class="connection-note" hidden>正在连接服务器…</div>
-      <div id="rotate-device" class="rotate-device" role="status" aria-live="polite">
-        <div class="rotate-device-card">
-          <div class="rotate-device-icon" aria-hidden="true"></div>
-          <h2>请把手机横过来</h2>
-          <p>左边摇杆移动，右边攻击、防御和技能。</p>
-          <small>ROTATE TO LANDSCAPE</small>
-        </div>
-      </div>
     </div>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/boot.js"></script>
   </body>
 </html>

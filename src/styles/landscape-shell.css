@@ -1,0 +1,34 @@
+/* ------------------------------------------------------------------ */
+/* 触屏设备横屏外壳：始终以横屏视口渲染，竖持时整体旋转 90°            */
+/* （取代原来的“请把手机横过来”提示遮罩）                              */
+/* ------------------------------------------------------------------ */
+
+html.landscape-shell,
+html.landscape-shell body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #050d11;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+html.landscape-shell #app {
+  display: none !important;
+}
+
+.landscape-shell-frame {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  border: 0;
+  background: #050d11;
+  transform: translate(-50%, -50%);
+  transform-origin: 50% 50%;
+  touch-action: none;
+  overscroll-behavior: none;
+}

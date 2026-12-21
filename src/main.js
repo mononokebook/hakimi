@@ -1,6 +1,5 @@
 import '@fontsource/zcool-kuaile/chinese-simplified-400.css';
 import '@fontsource/zcool-kuaile/latin-400.css';
-import './style.css';
 
 import {
   CAT_IDS,
@@ -1238,22 +1237,6 @@ function setupKeyboard() {
   });
 }
 
-function setupOrientationLock() {
-  if (!isTouch || !screen.orientation?.lock) return;
-  const attempt = () => {
-    if (window.innerWidth >= window.innerHeight) return;
-    try {
-      screen.orientation
-        .lock('landscape')
-        ?.then?.(() => document.removeEventListener('pointerdown', attempt))
-        ?.catch?.(() => {});
-    } catch {
-      // 不支持方向锁的浏览器会使用页面上的“请横屏”提示。
-    }
-  };
-  document.addEventListener('pointerdown', attempt, { passive: true });
-}
-
 /* ------------------------------ 按钮绑定 ------------------------------ */
 function bindUi() {
   document.addEventListener('click', (e) => {
@@ -1375,7 +1358,6 @@ function bindUi() {
   });
   $('btn-result-home').addEventListener('click', requestLeaveRoom);
 
-  setupOrientationLock();
   // 触屏操作需要单独绑定 pointer 事件，不使用 click。
   setupTouchControls();
   setupBattlePointerControls();
