@@ -270,7 +270,7 @@ node scripts/test-sim.mjs
 - Railway 项目：<https://railway.com/project/57c9be75-a1fd-4336-ab65-cc9ab5966af4>；服务名 `hakimi`，区域 EU West。
 - 平台读取仓库根目录的 [`Dockerfile`](./Dockerfile) 构建，并对外提供 HTTPS 与 WebSocket（`/ws`）。
 - 健康检查：`https://hakimi-production.up.railway.app/healthz` → HTTP 200，JSON 包含 `ok:true`。
-- 2026-12-21 验证：`/healthz` 200、首页资源正常、线上训练场 E2E 通过；推送到 GitHub 后 Railway 自动部署。
+- 2026-12-21 验证：`/healthz` 200、首页资源正常、线上训练场 E2E 通过；推送到 GitHub 后 Railway 自动部署。本轮性能优化（画质三档 / 防晕 3D / 毛壳 / 本地预测）已上线并在线实测：RTX 4070 独显、1440×900 均衡档约 180–204 FPS、本地预测约 0.6ms；跨洲线上权威回包约 0.7s（郑州→Railway EU West），技能动画与特效由本地预测即时呈现。
 - **额度**：本次使用无需绑卡的 Railway 试用，部署时页面显示「剩余 30 天或 5 美元」；到期或用尽后需要在 Railway 控制台按当时的免费计划/付费方案处理。
 - 历史备选：仓库内仍保留 [`render.yaml`](./render.yaml) 与 [`Dockerfile`](./Dockerfile)。本次尝试中 Render 新账号被要求添加信用卡验证，Hugging Face 免费账号创建 Docker Space 也被要求 PRO，因此最终采用 Railway。
 
