@@ -136,6 +136,7 @@ export class BattleScene {
 
     this.cameraYaw = 0;
     this.cameraPitch = 0.22;
+    this.lockSnapPending = true;
     this.localSlot = 0;
     this.phase = 'prep';
     this.snapshot = null;
@@ -182,14 +183,28 @@ export class BattleScene {
     this.cameraPitch = pitch;
   }
 
-  addLook(dx, dy, sensitivity = 1) {
-    // 本项目的自研相机以 +Z 为 0 度；屏幕右边对应 -X，因此鼠标向右需要减小 yaw。
-    this.cameraYaw = normalizeAngle(this.cameraYaw - dx * 0.00245 * sensitivity);
-    this.cameraPitch = clamp(this.cameraPitch + dy * 0.00175 * sensitivity, 0.02, 0.65);
+  snapCameraLock() {
+    this.lockSnapPending = true;
   }
 
   getAimYaw() {
+    const local = this.entities.get(this.localSlot);
+    const enemy = this._getLockEnemy(local);
+    if (local && enemy) {
+      const dx = enemy.x - local.x;
+      const dz = enemy.z - local.z;
+      if (Math.hypot(dx, dz) > 0.02) return normalizeAngle(Math.atan2(dx, dz));
+    }
     return this.cameraYaw;
+  }
+
+  /** 返回当前锁定的敌方实体（练习模式下为木偶）。 */
+  _getLockEnemy(local = this.entities.get(this.localSlot)) {
+    if (!local) return null;
+    for (const ent of this.entities.values()) {
+      if (ent.slot !== this.localSlot && ent.hasSnapshot) return ent;
+    }
+    return null;
   }
 
   clearEntities() {
@@ -200,6 +215,7 @@ export class BattleScene {
       if (ent.sectorGroup) this.scene.remove(ent.sectorGroup);
     }
     this.entities.clear();
+    this.lockSnapPending = true;
     for (const e of this.effects) {
       this.scene.remove(e.mesh);
       if (e.mesh.material?.dispose) e.mesh.material.dispose();
@@ -628,9 +644,26 @@ export class BattleScene {
 
   _updateCamera(dt) {
     const local = this.entities.get(this.localSlot);
+    const enemy = this._getLockEnemy(local);
     const hasFighter = local && local.hasSnapshot && !local.isDummy;
     if (hasFighter && this.phase !== 'prep') {
       this.overviewAngle = 0;
+      if (enemy) {
+        const dx = enemy.x - local.x;
+        const dz = enemy.z - local.z;
+        if (Math.hypot(dx, dz) > 0.02) {
+          const targetYaw = normalizeAngle(Math.atan2(dx, dz));
+          if (this.lockSnapPending) {
+            this.cameraYaw = targetYaw;
+            this.lockSnapPending = false;
+          } else {
+            const follow = 1 - Math.exp(-13 * dt);
+            this.cameraYaw = normalizeAngle(
+              this.cameraYaw + normalizeAngle(targetYaw - this.cameraYaw) * follow,
+            );
+          }
+        }
+      }
       const fx = Math.sin(this.cameraYaw);
       const fz = Math.cos(this.cameraYaw);
       const cosP = Math.cos(this.cameraPitch);
@@ -654,11 +687,16 @@ export class BattleScene {
         Math.max(0.38, camY) + (Math.random() - 0.5) * s,
         cz + (Math.random() - 0.5) * s,
       );
-      this.camera.lookAt(
-        local.x + fx * 0.95 + rx * shoulder,
-        0.56,
-        local.z + fz * 0.95 + rz * shoulder,
-      );
+      if (enemy) {
+        // 视角锁定：镜头中心点始终落在敌方身上；相机站位仍平滑绕到己方猫身后。
+        this.camera.lookAt(enemy.x, enemy.isDummy ? 1.16 : 0.58, enemy.z);
+      } else {
+        this.camera.lookAt(
+          local.x + fx * 0.95 + rx * shoulder,
+          0.56,
+          local.z + fz * 0.95 + rz * shoulder,
+        );
+      }
     } else {
       // 准备阶段 / 等待阶段的俯视草地镜头
       this.overviewAngle += dt * 0.08;

@@ -13,8 +13,11 @@ short_description: 雨夜霓虹巷的 3D 联机猫猫格斗游戏
 
 雨夜霓虹街巷里的 **1v1 联机 3D 猫猫格斗游戏**。五只四足猫猫、可选玩偶服皮肤、贴地低机位的第三人称视角、手机触屏适配，以及完整的房间、选猫、对战和胜负结算流程。整体美术方向从原来的奶油色卡通小镇改为参考《Stray / 迷失》的雨后霓虹旧城。
 
-- 电脑键鼠：`WASD` 移动、鼠标控制视角、左键挠击、右键格挡、空格闪避、`Shift` 冲刺、`E` 哈气、`F` 蓄力挠人、`Q` 回血。
-- 手机触屏：左侧虚拟摇杆移动，右侧攻击/防御/闪避/哈气/蓄力/回血/冲刺按钮，空白区域滑动转动镜头。
+- **在线试玩：<https://hakimi-production.up.railway.app>**（实时更新自 GitHub `main`）
+- 电脑键鼠：`WASD` 移动、**自动锁定敌方**、左键挠击、右键格挡、空格闪避、`Shift` 冲刺、`E` 哈气、`F` 蓄力挠人、`Q` 回血。
+- 手机触屏（**横屏**）：左侧虚拟摇杆移动，右侧攻击/防御/闪避/哈气/蓄力/回血/冲刺按钮；竖屏会提示旋转手机。
+- 电脑和手机都有视角锁定：屏幕中央的 `LOCK ON` 准星始终对准敌方，鼠标与触屏滑动不再转动镜头，攻击朝向跟随锁定目标。
+- 右上角「设置」可调 **系统音量、打击音效音量、鼠标灵敏度**；音量与偏好保存在本机。当前锁定模式下鼠标不接管镜头，所以灵敏度滑块仅保存偏好，不会改变镜头（界面内也有说明）。
 - 同一个链接自动识别触屏设备；电脑版与手机版可以互相联机。
 
 ## 截图预览
@@ -31,7 +34,15 @@ short_description: 雨夜霓虹巷的 3D 联机猫猫格斗游戏
 |---|---|
 | ![胜利](./docs/screenshots/06-victory.png) | ![失败](./docs/screenshots/07-defeat.png) |
 
-手机竖屏与横屏截图在 [`docs/screenshots`](./docs/screenshots)。
+| 手机横屏 · 锁定视角 | 手机设置 |
+|---|---|
+| ![手机横屏对战](./docs/screenshots/11-mobile-landscape-battle.png) | ![手机设置](./docs/screenshots/10-mobile-settings.png) |
+
+| 竖屏旋转提示 | 手机主菜单 |
+|---|---|
+| ![竖屏旋转提示](./docs/screenshots/09-mobile-portrait-gate.png) | ![手机主菜单](./docs/screenshots/18-mobile-menu.png) |
+
+手机横屏、设置面板与竖屏旋转提示截图在 [`docs/screenshots`](./docs/screenshots)。
 
 ## 美术方向：雨夜霓虹街区
 
@@ -110,12 +121,20 @@ pnpm dev
 
 ## 头顶 HUD：P5 风格红 / 黄条
 
-- 血条与哈气条不再固定在屏幕顶端，而是**每帧投影 3D 猫头位置**，钉在各自猫猫头顶上方（木偶也一样）；相机旋转、移动和猫猫走位时会实时跟随。
+- 血条与哈气条不再固定在屏幕顶端，而是**每帧投影 3D 猫头位置**，钉在各自猫猫头顶上方（木偶也一样）；相机旋转、移动和猫猫走位时会实时跟随。新增锁敌视角后，己方卡片会让到屏幕左侧，避免挡住屏幕中心的敌方与 `LOCK ON` 准星，引导线斜着连回猫头。
 - 视觉参考《女神异闻录 5》的斜切拼贴：黑色点阵底、白边、红/黄高饱和块面、倾斜标签、粗体大数字和星形指针。
-- 尺寸压到和猫头接近：桌面约 134–152px 宽，手机竖屏约 108–132px、横屏约 100–122px；字号、条高、内边距和状态标签同步缩小。
+- 尺寸压到和猫头接近：桌面约 134–152px 宽，手机横屏约 100–122px；字号、条高、内边距和状态标签同步缩小。
 - **红色 = 生命值（HP）**，带黑底白边和粗白数字；**黄色 = 哈气值**，有黑底黄条与「哈气」标签。名字、你/对手徽章、破防/蓄力/防御/回血等状态也做成小型斜切标签。
 - 两张卡在屏幕上碰撞时会自动上下错开，并用细引导线/菱形指针指回各自的猫头；狭窄手机横屏会进一步压缩卡片尺寸。
 - 实现在 [`src/styles/hud-p5.css`](./src/styles/hud-p5.css)，锚点投影在 `BattleScene.getOverheadAnchor()`，逐帧位置更新在 `main.js` 的 `refreshOverheadHud()`。
+
+## 视角锁定与设置面板
+
+- **自动锁敌**：`BattleScene.getAimYaw()` 始终指向敌方位置（训练场为木偶），相机每帧 `lookAt` 敌方，中央 P5 黄色准星显示 `LOCK ON`。相机站位在己方猫身后平滑环绕，移动与攻击朝向共用同一锁定 yaw。
+- **鼠标不再转视角**：已移除 Pointer Lock 与 `mousemove` 转向；鼠标左键 / 右键继续负责挠击 / 格挡，点击画面不会再锁定鼠标。手机端空白区域拖动也不再转镜头。
+- **手机横屏**：触屏设备竖屏时显示「请把手机横过来」遮罩；支持的浏览器会尝试锁定横屏。横屏下左侧摇杆移动，右侧排列攻击、防御、闪避、哈气、蓄力、回血和冲刺。
+- **设置按钮**：全局右上角齿轮「设置」打开面板，包含系统音量（BGM + 全部音效总音量）、打击音效音量（挠击、受击、哈气、蓄力等战斗音效独立缩放）与鼠标灵敏度（20–200%）；调节即时生效并写入 `localStorage`。另有静音开关。视角锁定模式下鼠标不接管镜头，因此灵敏度滑块只保存偏好，不会改变镜头。
+- 实现：`src/audio.js`（`hitVolume` / `setHitVolume`）、`src/main.js`（设置面板、锁敌 HUD 与输入）、`src/three/battleScene.js`（锁敌相机）、`src/styles/controls-v2.css`（准星、设置面板、横屏提示）。
 
 ## 猫咪姿态与动作（贴近现实修订）
 
@@ -127,7 +146,7 @@ pnpm dev
 - **防御 / 闪避 / 受击 / 倒地**：防御是压身收头；闪避是贴地弹开；失败或血量归零时侧躺在地，尾巴松开。
 - **待机动作**（选猫预览等展示场景）：19 秒循环——警觉张望 → 农民揣/狮身人面像式趴伏 → 舔毛（抬爪、舔毛方向）→ 低头嗅地 → 打哈欠/慢眨眼。全程有呼吸、耳朵随机抖动、多关节尾巴摆动与慢速眨眼。
 - **细节**：头会随状态转动/压低，眼睛会眯起，耳朵用“飞机耳”表达紧张，四肢都是肩/髋+膝（肘）的两节骨骼，尾巴为 6 节链式关节。
-- **镜头**：借鉴《Stray》的贴地第三人称跟随思路，相机降到猫背高度并靠近猫背；角色比例、场景和所有动画仍是本项目程序化原创。
+- **镜头**：借鉴《Stray》的贴地第三人称跟随思路，相机降到猫背高度并靠近猫背；镜头自动锁定敌方并让对手居中，角色比例、场景和所有动画仍是本项目程序化原创。
 - 动作和行为参考：[`docs/BEHAVIOR_REFERENCES.md`](./docs/BEHAVIOR_REFERENCES.md)。
 
 待机动作图：[舔毛](./docs/screenshots/13-idle-groom.png)、[打哈欠](./docs/screenshots/14-idle-yawn.png)、[原皮奶牛猫](./docs/screenshots/15-idle-cow.png)。
@@ -144,27 +163,27 @@ pnpm dev
   - 普通攻击出招是一声短促的“喵”；蓄力时是猫的低吼，蓄力释放是扑咬攻击的猫叫声
   - 命中 / 重击 / 挨打是不同真实猫叫（怨念喵、拖长嗷呜、委屈叫）；E 是真实公猫哈气；闪避成功是一声小奶猫“咪”
   - Q 回血播放暹罗猫两声真实嗷呜——“老吴老吴”是调侃猫咪“嗷呜嗷呜”叫的梗，不再用 TTS 念字
-  - 右上角音量滑条与静音开关（localStorage 持久化）
+- 右上角「设置」面板：系统音量、打击音效音量、鼠标灵敏度与静音开关（localStorage 持久化）；打击音效与总音量分开缩放。
 
 ## 目录结构
 
 ```text
 index.html                  页面骨架
 src/main.js                 界面状态机、输入、事件与网络胶水
-src/style.css + styles/*    分模块样式（含横竖屏手机适配；stray.css 雨夜主题，hud-p5.css 头顶 HUD）
+src/style.css + styles/*    分模块样式（横屏手机适配、旋转提示；stray.css 雨夜主题、hud-p5.css 头顶 HUD、controls-v2.css 锁敌准星与设置）
 src/three/catModel.js       程序化四足猫猫/木偶、两节式四肢与多节尾巴、待机/战斗动画、皮肤
 src/three/catLooks.js       猫猫毛色/五官配色与 Canvas 毛流纹理
-src/three/battleScene.js    对战 3D 场景、越肩相机、特效、提示圈
+src/three/battleScene.js    对战 3D 场景、锁敌越肩相机、特效、提示圈
 src/three/arena.js          雨夜霓虹街区、湿石板、建筑立面、招牌、灯光和雨
 src/three/cityKit.js        霓虹招牌/灯串/水洼/空调/贩卖机/配电箱等共用道具
 src/three/showcaseScenes.js 主菜单、选猫预览、胜负结算场景
-src/audio.js                音乐/音效/音量管理
+src/audio.js                音乐/音效/总音量与打击音效音量管理
 src/net.js                  WebSocket 重连与消息分发
 shared/gameConfig.js        前后端共用角色/规则配置
 server/index.mjs            静态服务、房间、比赛流程、WebSocket
 server/sim.mjs              60Hz 服务端权威战斗模拟
 scripts/                    音频生成、模拟测试、浏览器 E2E 脚本
-Dockerfile / render.yaml    Render 部署配置
+Dockerfile / render.yaml    Railway 现用镜像构建 / Render 备选 Blueprint
 ```
 
 ## 测试
@@ -178,36 +197,28 @@ node scripts/test-sim.mjs
 浏览器端到端脚本位于 `scripts/e2e-*.mjs`（需要本机有 Microsoft Edge）。它们会启动无头 Edge，自动完成：
 
 - 双人建房 → 同号加入 → 选猫 → 准备 → 倒计时 → 战斗 → 击杀 → 胜负结算 → 再来一局（`e2e-flow.mjs`、`e2e-gameplay.mjs`）
-- 单人训练、倒计时横幅、横移方向与鼠标右转（`e2e-training.mjs`）
-- 390×844 竖屏与 844×390 横屏的手机触屏流程：虚拟摇杆、触屏攻击/蓄力/释放、视角拖动、重置木偶（`e2e-mobile.mjs portrait|landscape`）
-- 音频冒烟测试：`node scripts/test-audio.mjs` 验证菜单音乐在鼠标点击后实际播放、音频文件可加载，以及静音/音量控件改变实际音量。
+- 单人训练、倒计时横幅、横移方向、自动锁敌（敌方投影在屏幕中心）、鼠标移动不再改变镜头且无 Pointer Lock（`e2e-training.mjs`）
+- 844×390 横屏手机触屏：设置面板三项滑杆及刷新后持久化、虚拟摇杆、触屏攻击/蓄力/释放、敌方居中锁定、触屏拖动不改视角、重置木偶、竖屏旋转遮罩（`e2e-mobile.mjs landscape`）
+- 音频冒烟测试：`node scripts/test-audio.mjs` 验证菜单音乐在鼠标点击后实际播放、音频文件可加载，以及静音/总音量/打击音效音量控件。
 
 在普通终端里运行需要能启动 Edge；在 DSH 沙箱中会因命名管道权限被拦，需要以完整权限重试。
 
-## 部署到 Render（已选平台）
+## 在线部署：Railway
 
-用户没有云服务器与平台账号，因此项目内置了 Render 免费 Web Service 的部署配置：
+- **在线试玩：<https://hakimi-production.up.railway.app>**
+- **源码：<https://github.com/mononokebook/hakimi>**（`main` 分支自动部署）
+- Railway 项目：<https://railway.com/project/57c9be75-a1fd-4336-ab65-cc9ab5966af4>；服务名 `hakimi`，区域 EU West。
+- 平台读取仓库根目录的 [`Dockerfile`](./Dockerfile) 构建，并对外提供 HTTPS 与 WebSocket（`/ws`）。
+- 健康检查：`https://hakimi-production.up.railway.app/healthz` → HTTP 200，JSON 包含 `ok:true`。
+- 2026-12-21 验证：`/healthz` 200、首页资源正常、线上训练场 E2E 通过；推送到 GitHub 后 Railway 自动部署。
+- **额度**：本次使用无需绑卡的 Railway 试用，部署时页面显示「剩余 30 天或 5 美元」；到期或用尽后需要在 Railway 控制台按当时的免费计划/付费方案处理。
+- 历史备选：仓库内仍保留 [`render.yaml`](./render.yaml) 与 [`Dockerfile`](./Dockerfile)。本次尝试中 Render 新账号被要求添加信用卡验证，Hugging Face 免费账号创建 Docker Space 也被要求 PRO，因此最终采用 Railway。
 
-- [`Dockerfile`](./Dockerfile)：两阶段构建（Node 24 + pnpm 11），最终镜像只包含 Node、构建好的前端与后端代码。
-- [`render.yaml`](./render.yaml)：Blueprint，`plan: free`、`region: singapore`、Docker 运行时、健康检查 `/healthz`、自动部署。
-
-### 上线步骤（需要你本人登录一次）
-
-1. 把本目录推送到你的 GitHub 仓库（或任何 Render 可读取的 Git 仓库）。
-2. 登录 <https://dashboard.render.com>（免费、无需信用卡；可用 GitHub 登录）。
-3. 选择 **New → Blueprint**，选择该仓库，Render 会读取 `render.yaml`；确认创建 `hakimi` Web Service 即可。
-   - 也可以 New → Web Service → Docker，手动选择根目录 Dockerfile；Region 选 Singapore、Plan 选 Free。
-4. 等待首次构建完成，Render 会给出形如 `https://hakimi-xxxx.onrender.com` 的公网链接（可绑定自定义域名）。把它发给朋友，另一端用手机或电脑打开同一个链接、输入同一个房间号即可联机。
-
-> Render 免费实例闲置 15 分钟会休眠，下一次访问约需 1 分钟唤醒；免费 Web Service 支持 WebSocket；每月 750 小时免费实例额度。以 Render 当前政策和你的账号页面为准。
->
-> 这个会话没有你的账号授权，我无法替你完成注册或点击云平台部署。配置、镜像和部署步骤已经全部准备好；把仓库连上 Render 后即可获得正式公网链接。若你提供可用的云平台授权或服务器，我可以继续代为部署。
-
-本机地址只是预览；公网部署前请勿把 `http://127.0.0.1:3000` 当作可分享链接。
+本地预览：`pnpm build && pnpm start` 后打开 <http://127.0.0.1:3000>（仅本机）。
 
 ## 说明与限制
 
 - 3D 模型、场景、纹理与动画均为代码程序化生成，没有使用《Stray》《猛兽派对》的任何素材；四足姿态与打斗动作参考现实猫的行为，贴地镜头参考《Stray》的第三人称跟随思路。
 - 字体使用开源的 ZCOOL KuaiLe（SIL Open Font License），通过 `@fontsource/zcool-kuaile` 引入。
 - 断线重连会回到主界面（房间状态不跨连接持久化）；同一时间每个房间最多两位玩家。
-- 免费 Render 实例冷启动需要重新建立 WebSocket 连接；页面会自动重连。
+- Railway 试用额度/实例状态变化时，页面会自动重连；额度到期或服务停止后需在 Railway 控制台处理。

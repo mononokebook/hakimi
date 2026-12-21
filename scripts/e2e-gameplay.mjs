@@ -106,6 +106,19 @@ try {
   });
   console.log('after walk:', JSON.stringify(dist));
   if (dist.distance > 2.55) issues.push(`Walk did not get in range (${dist.distance})`);
+  if (dist.pointerLock) issues.push('Pointer lock should be disabled in lock-on mode');
+  const lockOn = await p1.evaluate(() => {
+    const s = __HAKIMI__.getState();
+    const enemy = s.players.find((p) => p.slot !== s.you);
+    const scene = __HAKIMI__.scenes.battleScene;
+    const target = scene.projectPoint(enemy.x, enemy.isDummy ? 1.16 : 0.58, enemy.z);
+    return {
+      target,
+      centerLock: Math.abs(target.x - innerWidth / 2) < 1.5 && Math.abs(target.y - innerHeight / 2) < 1.5,
+    };
+  });
+  console.log('lock-on after walk:', lockOn);
+  if (!lockOn.centerLock) issues.push(`Enemy is not centered after moving: ${JSON.stringify(lockOn)}`);
 
   const hpBeforeClick = await p1.evaluate(() => __HAKIMI__.getState().players.find((p) => p.slot !== __HAKIMI__.getState().you).hp);
   await p1.mouse.click(720, 450);

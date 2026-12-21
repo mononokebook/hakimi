@@ -2,9 +2,28 @@
  * 音乐与音效：BGM 与提示音为原创合成；战斗与猫咪叫声使用 CC0 的真实录音片段
  * （裁剪/归一化见 scripts/process_cat_sounds.py 与 docs/AUDIO_CREDITS.md）。
  */
+const BATTLE_SFX = new Set([
+  'slash',
+  'heavy',
+  'hit',
+  'hitHeavy',
+  'perfect',
+  'dodge',
+  'hiss',
+  'chargeStart',
+  'chargeRelease',
+  'healStart',
+  'healEnd',
+  'broken',
+  'evade',
+  'hurt',
+  'laowu',
+]);
+
 export class AudioManager {
   constructor() {
     this.volume = this._readNumber('hakimi.volume', 0.7);
+    this.hitVolume = this._readNumber('hakimi.hitVolume', 1);
     this.muted = localStorage.getItem('hakimi.muted') === '1';
     this.unlocked = false;
     this.currentBgm = null;
@@ -137,7 +156,11 @@ export class AudioManager {
     if (this.muted || this.volume <= 0.001) return;
     try {
       const a = base.cloneNode(true);
-      a.volume = Math.max(0, Math.min(1, this.volume * (this.sfxBaseVolume[name] ?? 0.8) * gain));
+      const hitGain = BATTLE_SFX.has(name) ? this.hitVolume : 1;
+      a.volume = Math.max(
+        0,
+        Math.min(1, this.volume * hitGain * (this.sfxBaseVolume[name] ?? 0.8) * gain),
+      );
       a.play().catch(() => {});
     } catch {
       // 部分浏览器不支持 cloneNode 之后的 play；忽略即可
@@ -161,6 +184,11 @@ export class AudioManager {
       localStorage.setItem('hakimi.muted', '0');
     }
     this.applyVolumes();
+  }
+
+  setHitVolume(v) {
+    this.hitVolume = Math.max(0, Math.min(1, v));
+    localStorage.setItem('hakimi.hitVolume', String(this.hitVolume));
   }
 
   toggleMute() {

@@ -53,7 +53,6 @@ const selectTimerNum = $('select-timer-num');
 const connectionNote = $('connection-note');
 const toastRoot = $('toast-root');
 const battleCanvas = $('battle-canvas');
-const pointerHint = $('pointer-hint');
 const battleWaitOverlay = $('battle-wait-overlay');
 const battleBanner = $('battle-banner');
 const battleTip = $('battle-tip');
@@ -62,6 +61,12 @@ const volumeSlider = $('volume-slider');
 const volumeValue = $('volume-value');
 const btnMute = $('btn-mute');
 const muteIcon = $('mute-icon');
+const settingsModal = $('settings-modal');
+const btnSettings = $('btn-settings');
+const hitVolumeSlider = $('hit-volume-slider');
+const hitVolumeValue = $('hit-volume-value');
+const sensitivitySlider = $('mouse-sensitivity');
+const sensitivityValue = $('mouse-sensitivity-value');
 const btnRematch = $('btn-rematch');
 const resultWait = $('result-wait');
 const exitScreen = $('exit-screen');
@@ -80,13 +85,14 @@ let battleTipTimer = 0;
 let resultTimer = 0;
 let resultPending = false;
 let joinLoading = false;
-let pointerLocked = false;
 let joyPointerId = null;
-let lookPointerId = null;
-let lookLast = { x: 0, y: 0 };
 const joy = { x: 0, y: 0 };
 let touchSprint = false;
 let needCameraReset = false;
+let mouseSensitivity = (() => {
+  const stored = Number.parseFloat(localStorage.getItem('hakimi.mouseSensitivity') ?? '');
+  return Number.isFinite(stored) ? clamp(stored, 20, 200) : 100;
+})();
 const keys = new Set();
 const SKILL_ACTIONS = ['attack', 'guard', 'dodge', 'sprint', 'hiss', 'charge', 'heal'];
 const SKILL_COSTS = {
@@ -243,6 +249,10 @@ function playClickRipple(btn, event) {
 function syncAudioUi() {
   volumeSlider.value = String(Math.round(audio.volume * 100));
   volumeValue.textContent = String(Math.round(audio.volume * 100));
+  hitVolumeSlider.value = String(Math.round(audio.hitVolume * 100));
+  hitVolumeValue.textContent = String(Math.round(audio.hitVolume * 100));
+  sensitivitySlider.value = String(Math.round(mouseSensitivity));
+  sensitivityValue.textContent = String(Math.round(mouseSensitivity));
   muteIcon.textContent = audio.muted ? '🔇' : '🔊';
   btnMute.classList.toggle('is-muted', audio.muted);
   btnMute.setAttribute('aria-pressed', String(audio.muted));
@@ -411,9 +421,9 @@ function showPrepOverlay(snap, me, other) {
   btnEnterBattle.disabled = Boolean(me?.ready);
   btnEnterBattle.innerHTML = isTraining ? '进入训练场 <span aria-hidden="true">→</span>' : '进入战斗 <span aria-hidden="true">→</span>';
   overlayHint.textContent = isTraining
-    ? '进入后可随时用「重置木偶」清空练习状态；电脑端会锁定鼠标。'
+    ? '进入后视角会自动锁定木偶；左键挠击，右键格挡。'
     : other
-      ? '桌面端点击会锁定鼠标，按 Esc 可以暂时释放指针。'
+      ? '进入后视角会自动锁定对手；左键挠击，右键格挡。'
       : '';
 }
 
@@ -447,13 +457,27 @@ function closeModalIfOpen() {
   closeRoomModal();
 }
 
+function openSettings() {
+  if (!settingsModal.hidden) return;
+  resetInputState();
+  sendInputNow();
+  syncAudioUi();
+  settingsModal.hidden = false;
+  setTimeout(() => $('settings-x')?.focus(), 30);
+}
+
+function closeSettings() {
+  if (settingsModal.hidden) return;
+  settingsModal.hidden = true;
+  btnSettings?.focus({ preventScroll: true });
+}
+
 function resetInputState() {
   keys.clear();
   joy.x = 0;
   joy.y = 0;
   touchSprint = false;
   joyPointerId = null;
-  lookPointerId = null;
   const knob = $('joystick-knob');
   if (knob) {
     knob.style.setProperty('--jx', '0px');
@@ -500,7 +524,6 @@ function setBattleTip(text, sticky = false, duration = 2600) {
 
 function hideBattleOverlays() {
   battleWaitOverlay.hidden = true;
-  pointerHint.hidden = true;
   hideBanner();
   setBattleTip('');
 }
@@ -513,14 +536,6 @@ function leaveToMenu(message, type = 'info') {
   resultPending = false;
   clearTimeout(bannerTimer);
   clearTimeout(battleTipTimer);
-  if (document.pointerLockElement) {
-    try {
-      document.exitPointerLock();
-    } catch {
-      // ignore
-    }
-  }
-  pointerLocked = false;
   resetInputState();
   clearFloatLayer();
   hideBattleOverlays();
@@ -544,14 +559,6 @@ function requestLeaveRoom() {
 
 function showSelectScreen() {
   closeRoomModal();
-  if (document.pointerLockElement) {
-    try {
-      document.exitPointerLock();
-    } catch {
-      // ignore
-    }
-  }
-  pointerLocked = false;
   resetInputState();
   clearFloatLayer();
   hideBattleOverlays();
@@ -689,7 +696,7 @@ function overheadPlacement(el, anchor) {
   const half = w / 2 + 10;
   const x = Math.min(window.innerWidth - half, Math.max(half, anchor.x));
   const y = Math.min(window.innerHeight - 52, Math.max(h + (isTouch ? 10 : 14), anchor.y));
-  return { x, y, w, h, anchorY: anchor.y };
+  return { x, y, w, h, anchorX: anchor.x, anchorY: anchor.y };
 }
 
 function applyOverheadPlacement(el, p) {
@@ -700,8 +707,22 @@ function applyOverheadPlacement(el, p) {
   }
   el.style.left = `${Math.round(p.x)}px`;
   el.style.top = `${Math.round(p.y)}px`;
-  el.style.setProperty('--hud-stem', `${Math.max(0, Math.round(p.anchorY - p.y))}px`);
+  const dx = p.anchorX - p.x;
+  const leadY = Math.max(0, p.anchorY - p.y);
+  const dy = Math.max(1, leadY);
+  el.style.setProperty('--hud-stem', `${Math.max(0, Math.round(Math.hypot(dx, dy)))}px`);
+  el.style.setProperty('--hud-lean', `${Math.atan2(dx, dy).toFixed(4)}rad`);
+  el.style.setProperty('--hud-lead-x', `${Math.round(dx)}px`);
+  el.style.setProperty('--hud-lead-y', `${Math.round(leadY)}px`);
   el.classList.add('is-tracked');
+}
+
+/** 自动锁定时相机中心瞄准敌方：己方头顶条向左让开，不遮挡敌人和瞄准圈。 */
+function keepSelfHudClearOfCenter(p) {
+  if (!p) return;
+  const clearance = isTouch ? 76 : 110;
+  const limit = window.innerWidth / 2 - clearance - p.w / 2;
+  p.x = Math.max(p.w / 2 + 10, Math.min(p.x, limit));
 }
 
 /** 两张头顶条投影重叠时，把靠上的那张沿屏幕上移并留下细引导线。 */
@@ -737,6 +758,7 @@ function refreshOverheadHud() {
   const other = getOther(lastState);
   const selfA = overheadPlacement(overheadCards.self, me ? battleScene.getOverheadAnchor(me.slot) : null);
   const enemyA = overheadPlacement(overheadCards.enemy, other ? battleScene.getOverheadAnchor(other.slot) : null);
+  keepSelfHudClearOfCenter(selfA);
   separateOverheadPlacements(selfA, enemyA);
   applyOverheadPlacement(overheadCards.self, selfA);
   applyOverheadPlacement(overheadCards.enemy, enemyA);
@@ -750,18 +772,12 @@ function updateBattleWaitOverlay(snap) {
   $('battle-wait-text').textContent = me?.ready
     ? '你已经准备好了，等对手点击「进入战斗」就会开始倒计时。'
     : other?.ready
-      ? '对手已经准备好了，快点击一下画面吧。'
+      ? '对手已经准备好了，准备进入战斗吧。'
       : '双方点击「进入战斗」后，倒计时开始。';
   if (snap.mode === 'training') {
     $('battle-wait-title').textContent = '准备进入训练场';
     $('battle-wait-text').textContent = '训练场马上就绪…';
   }
-}
-
-function updatePointerHint() {
-  const battleLike = ['countdown', 'playing', 'prep'].includes(lastState?.phase);
-  const show = !isTouch && currentScreen === 'battle' && battleLike && !pointerLocked;
-  pointerHint.hidden = !show;
 }
 
 /* ------------------------------ 流程切换 ------------------------------ */
@@ -772,8 +788,6 @@ function onCountdownStart(snap) {
   clearFloatLayer();
   resetInputState();
   battleScene.clearEntities();
-  const me = getMe(snap);
-  if (me) battleScene.setCameraAngle(me.yaw || 0, 0.22);
   audio.setBgm('battle');
   resultPending = false;
   clearTimeout(resultTimer);
@@ -787,26 +801,16 @@ function onPlayingStart(snap, prevPhase) {
   lastCountdownNumber = null;
   countdownDeadline = 0;
   if (snap.mode === 'training') {
-    setBattleTip('木偶不会还手 · 用「重置木偶」可以重新开始练习', false, 3600);
+    setBattleTip('视角已锁定木偶 · 木偶不会还手，用「重置木偶」可重练', false, 3600);
   } else {
-    setBattleTip('打空对手的血条，就能拿下这一局！', false, 2400);
+    setBattleTip('视角已锁定对手 · 打空对手的血条，就能拿下这一局！', false, 2400);
   }
-  updatePointerHint();
 }
 
 function onEnded(snap) {
-  if (document.pointerLockElement) {
-    try {
-      document.exitPointerLock();
-    } catch {
-      // ignore
-    }
-  }
-  pointerLocked = false;
   resetInputState();
   hideBanner();
   battleWaitOverlay.hidden = true;
-  pointerHint.hidden = true;
   setBattleTip('');
   clearTimeout(resultTimer);
   resultPending = true;
@@ -837,7 +841,6 @@ function showResultScreen() {
   clearFloatLayer();
   hideBattleOverlays();
   updateResultWaitUi(snap);
-  updatePointerHint();
 }
 
 function updateResultWaitUi(snap) {
@@ -943,11 +946,8 @@ function handleEvents(events, snap) {
   }
   if (needCameraReset) {
     needCameraReset = false;
-    const me = getMe(snap);
-    if (me) {
-      battleScene.setCameraAngle(me.yaw || 0, 0.22);
-      sendInputNow();
-    }
+    battleScene.snapCameraLock();
+    sendInputNow();
   }
 }
 
@@ -972,7 +972,6 @@ function onState(snap) {
       battleScene.applySnapshot(snap);
       updateBattleHud(snap);
       updateBattleWaitOverlay(snap);
-      updatePointerHint();
     }
   } else if (phase === 'countdown') {
     if (currentScreen !== 'battle') showScreen('battle');
@@ -980,14 +979,12 @@ function onState(snap) {
     battleScene.applySnapshot(snap);
     updateBattleHud(snap);
     battleWaitOverlay.hidden = true;
-    updatePointerHint();
   } else if (phase === 'playing') {
     if (currentScreen !== 'battle') showScreen('battle');
     if (prevPhase !== 'playing') onPlayingStart(snap, prevPhase);
     battleScene.applySnapshot(snap);
     updateBattleHud(snap);
     battleWaitOverlay.hidden = true;
-    updatePointerHint();
   } else if (phase === 'ended') {
     if (currentScreen === 'battle') {
       battleScene.applySnapshot(snap);
@@ -1069,17 +1066,6 @@ function sendInputNow() {
   const phase = lastState.phase;
   if (currentScreen === 'battle' && (phase === 'playing' || phase === 'countdown')) {
     net.send(buildInputMessage());
-  }
-}
-
-function requestPointerLock() {
-  if (isTouch) return;
-  if (document.pointerLockElement === battleCanvas) return;
-  try {
-    const p = battleCanvas.requestPointerLock();
-    if (p && typeof p.catch === 'function') p.catch(() => {});
-  } catch {
-    // ignore
   }
 }
 
@@ -1188,65 +1174,18 @@ function setupTouchControls() {
 }
 
 function setupBattlePointerControls() {
-  battleCanvas.addEventListener('pointerdown', (e) => {
-    if (!isTouch) return;
-    if (lookPointerId !== null) return;
-    lookPointerId = e.pointerId;
-    lookLast = { x: e.clientX, y: e.clientY };
-    try {
-      battleCanvas.setPointerCapture(e.pointerId);
-    } catch {
-      // ignore
-    }
-  });
-  battleCanvas.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== lookPointerId) return;
-    const dx = e.clientX - lookLast.x;
-    const dy = e.clientY - lookLast.y;
-    lookLast = { x: e.clientX, y: e.clientY };
-    if (lastState && (lastState.phase === 'countdown' || lastState.phase === 'playing')) {
-      battleScene.addLook(dx, dy, 1.35);
-    }
-  });
-  const endLook = (e) => {
-    if (e.pointerId === lookPointerId) lookPointerId = null;
-  };
-  battleCanvas.addEventListener('pointerup', endLook);
-  battleCanvas.addEventListener('pointercancel', endLook);
-  battleCanvas.addEventListener('lostpointercapture', endLook);
-
   battleCanvas.addEventListener('mousedown', (e) => {
     if (isTouch) return;
     if (currentScreen !== 'battle') return;
     if (e.button !== 0 && e.button !== 2) return;
     e.preventDefault();
-    if (document.pointerLockElement !== battleCanvas) {
-      requestPointerLock();
-    }
     if (lastState?.phase === 'playing') {
       sendAction(e.button === 0 ? 'attack' : 'guard');
     }
   });
 
-  document.addEventListener('mousemove', (e) => {
-    if (isTouch || currentScreen !== 'battle') return;
-    if (document.pointerLockElement !== battleCanvas) return;
-    if (lastState && (lastState.phase === 'countdown' || lastState.phase === 'playing')) {
-      battleScene.addLook(e.movementX || 0, e.movementY || 0, 1);
-    }
-  });
-
   document.addEventListener('contextmenu', (e) => {
     if (currentScreen === 'battle') e.preventDefault();
-  });
-
-  document.addEventListener('pointerlockchange', () => {
-    pointerLocked = document.pointerLockElement === battleCanvas;
-    updatePointerHint();
-  });
-  document.addEventListener('pointerlockerror', () => {
-    pointerLocked = false;
-    updatePointerHint();
   });
 }
 
@@ -1255,11 +1194,16 @@ function setupKeyboard() {
     'keydown',
     (e) => {
       const t = e.target;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       if (e.code === 'Escape') {
+        if (!settingsModal.hidden) {
+          closeSettings();
+          return;
+        }
         if (!roomModal.hidden && !joinLoading) closeRoomModal();
         return;
       }
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (!settingsModal.hidden) return;
       if (currentScreen === 'menu' && e.code === 'Enter' && roomModal.hidden) {
         // 主菜单回车直接打开房间号窗口，方便键盘玩家
         if (document.activeElement === document.body) openRoomModal();
@@ -1294,6 +1238,22 @@ function setupKeyboard() {
   });
 }
 
+function setupOrientationLock() {
+  if (!isTouch || !screen.orientation?.lock) return;
+  const attempt = () => {
+    if (window.innerWidth >= window.innerHeight) return;
+    try {
+      screen.orientation
+        .lock('landscape')
+        ?.then?.(() => document.removeEventListener('pointerdown', attempt))
+        ?.catch?.(() => {});
+    } catch {
+      // 不支持方向锁的浏览器会使用页面上的“请横屏”提示。
+    }
+  };
+  document.addEventListener('pointerdown', attempt, { passive: true });
+}
+
 /* ------------------------------ 按钮绑定 ------------------------------ */
 function bindUi() {
   document.addEventListener('click', (e) => {
@@ -1309,6 +1269,20 @@ function bindUi() {
   });
   btnMute.addEventListener('click', () => {
     audio.toggleMute();
+    syncAudioUi();
+  });
+  btnSettings.addEventListener('click', openSettings);
+  $('settings-x').addEventListener('click', closeSettings);
+  $('settings-done').addEventListener('click', closeSettings);
+  $('settings-backdrop').addEventListener('click', closeSettings);
+  hitVolumeSlider.addEventListener('input', () => {
+    audio.setHitVolume(Number(hitVolumeSlider.value) / 100);
+    syncAudioUi();
+  });
+  hitVolumeSlider.addEventListener('change', () => audio.playSfx('hit', 0.65));
+  sensitivitySlider.addEventListener('input', () => {
+    mouseSensitivity = clamp(Number(sensitivitySlider.value), 20, 200);
+    localStorage.setItem('hakimi.mouseSensitivity', String(Math.round(mouseSensitivity)));
     syncAudioUi();
   });
 
@@ -1384,10 +1358,7 @@ function bindUi() {
     clearFloatLayer();
     updateBattleHud(lastState);
     updateBattleWaitOverlay(lastState);
-    updatePointerHint();
-    requestPointerLock();
     net.send({ type: 'ready' });
-    updatePointerHint();
   });
 
   $('btn-battle-leave').addEventListener('click', requestLeaveRoom);
@@ -1404,6 +1375,7 @@ function bindUi() {
   });
   $('btn-result-home').addEventListener('click', requestLeaveRoom);
 
+  setupOrientationLock();
   // 触屏操作需要单独绑定 pointer 事件，不使用 click。
   setupTouchControls();
   setupBattlePointerControls();
@@ -1475,6 +1447,12 @@ function init() {
     getState: () => lastState,
     getScreen: () => currentScreen,
     isTouch,
+    getSettings: () => ({
+      volume: audio.volume,
+      hitVolume: audio.hitVolume,
+      muted: audio.muted,
+      mouseSensitivity,
+    }),
   };
 }
 

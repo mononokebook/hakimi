@@ -139,7 +139,10 @@ try {
   });
   console.log('walk test:', { before: [before.x, before.z], after: [after.x, after.z] });
   await shot(p1, 'e2e-10-battle-after-walk');
-  console.log('pointerLocked:', await p1.evaluate(() => document.pointerLockElement?.id || null));
+  console.log('camera lock:', await p1.evaluate(() => ({
+    pointerLock: document.pointerLockElement?.id || null,
+    aimYaw: __HAKIMI__.scenes.battleScene.getAimYaw(),
+  })));
 } catch (err) {
   console.error(err);
   process.exitCode = 1;

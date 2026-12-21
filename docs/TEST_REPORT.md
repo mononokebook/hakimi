@@ -2,6 +2,19 @@
 
 验证环境：Windows / Node.js v24.22.3 / pnpm 11.28.5 / 无头 Microsoft Edge 159（SwiftShader WebGL）/ 本地服务 `http://127.0.0.1:3000`。
 
+> 最新交互以本节为准；下面保留的早期竖屏/鼠标转视角记录属于历史迭代，已在 2026-12-21 被自动锁敌、横屏专用与设置面板取代。
+
+## 2026-12-21 最新验证：锁敌 / 手机横屏 / 设置
+
+- `node scripts/e2e-training.mjs`：敌方投影坐标为屏幕正中心（1440×900 下 `720,450`）；鼠标移动到其他位置后，`getAimYaw()` 与相机 yaw 不变，`document.pointerLockElement` 为 `null`。D 横移、Q 回血、E 哈气、鼠标左键攻击及猫叫音效仍通过。
+- `node scripts/e2e-mobile.mjs landscape`：844×390 横屏，竖屏时显示「请把手机横过来」遮罩；左侧摇杆（`x=18..176`）与右侧技能区（`x=538..832`）分列两边。木偶投影固定为屏幕中心（`422,195`）；触屏空白处拖动不改变 yaw/cameraYaw；摇杆前推 z `-2.6 → 1.4`；触屏普攻伤害 12、蓄力伤害 42、重置木偶成功。
+- 设置面板：标签为「系统音量 / 打击音效音量 / 鼠标灵敏度」，设为 60 / 40 / 150 后 `audio.volume=0.6`、`audio.hitVolume=0.4`、`localStorage.hakimi.mouseSensitivity=150`；刷新后设置和滑杆从 localStorage 恢复，再还原默认。
+- `node scripts/e2e-gameplay.mjs`（双人）：行走后锁定目标仍在屏幕中心；普攻 100→85.8、破防增伤 21.9、结算与再来一局通过，无 Pointer Lock。
+- `node scripts/e2e-flow.mjs`：建房到开战完整流程 exit 0；镜头锁定时 `pointerLock=null`。
+- `node scripts/test-audio.mjs`：打开设置面板后静音、总音量 30（BGM 0.19）、打击音效 40 均生效；9 个真实猫叫 WAV 全部解码成功。
+- 视角锁定时己方头顶血条自动向左让位，P5 引导线改为斜向并仍以菱形锚定猫头；截图中敌方与中心 `LOCK ON` 准星均可见。
+- 截图已更新：`01-main-menu.png`、`03-battle-start.png`、`09-mobile-portrait-gate.png`、`10-mobile-settings.png`、`11-mobile-landscape-battle.png`、`18-mobile-menu.png`、`19-mobile-charge.png` 等。
+
 ## 规则级模拟测试
 
 命令：`node scripts/test-sim.mjs`
@@ -98,8 +111,10 @@
 - 本改动后重新运行：`e2e-training.mjs` exit 0、`e2e-gameplay.mjs` exit 0（破防增伤 21.9 通过）、`e2e-mobile.mjs portrait` / `landscape` exit 0；`test-sim.mjs` 16/16，`test-audio.mjs` 通过。
 - 说明：同时运行多个无头 Edge 的软渲染测试时，其中一次 E2E 曾在等待进入 `playing` 的 10 秒超时；单独重跑即 exit 0。这是 SwiftShader 资源竞争的测试偶发超时，不是规则失败。
 
-## 未能在当前环境执行的验证
+## 部署与外部验证
 
-- **Render 云端正式部署**：当前环境没有用户账号/部署令牌，且没有用户本人登录授权；不能代替用户注册。已在仓库准备好 `Dockerfile`、`render.yaml` 和分步说明。
-- **Docker 镜像构建**：当前 Windows 环境未安装 Docker，只能静态检查 Dockerfile；本地以 `pnpm build && pnpm start` 验证了同一套服务端和前端构建产物。
-- 临时公网隧道（localhost.run / Serveo / Pinggy / Tunnelmole / localtunnel）做过尝试：部分速度过慢，部分不支持 WebSocket 升级或不稳定，因此未作为正式交付链接使用。
+- **Railway 已上线**：<https://hakimi-production.up.railway.app>，健康检查 `GET /healthz` 返回 HTTP 200（`ok:true`），首页 200。
+- 2026-12-19 首次上线后，从公网地址运行训练场端到端通过；2026-12-21 本轮修改后推送到 GitHub `main`，由 Railway 自动重新部署并再次验证 `/healthz` 与页面资源。
+- 本次采用无需绑卡的 Railway 试用；部署页面显示剩余 30 天或 $5 美金额度，到期/用尽以后按 Railway 当时的政策处理。
+- **Docker 镜像本地构建**：当前 Windows 环境未安装 Docker，未在本机构建镜像；Railway 已成功实际构建并运行 `Dockerfile`。
+- 历史平台尝试：Render 当前要求绑卡验证；Hugging Face 免费账号创建 Docker Space 返回 HTTP 402（需要 PRO）；两者均未作为最终上线平台。

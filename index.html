@@ -13,14 +13,11 @@
   </head>
   <body>
     <div id="app" class="app">
-      <!-- 全局音量控制 -->
-      <div id="audio-controls" class="audio-controls" aria-label="声音设置">
-        <button id="btn-mute" class="audio-btn" type="button" aria-label="静音" aria-pressed="false">
-          <span id="mute-icon" aria-hidden="true">🔊</span>
-        </button>
-        <input id="volume-slider" class="volume-slider" type="range" min="0" max="100" value="70" aria-label="音量" />
-        <span id="volume-value" class="volume-value">70</span>
-      </div>
+      <!-- 全局设置入口 -->
+      <button id="btn-settings" class="settings-trigger" type="button" aria-haspopup="dialog" aria-controls="settings-modal">
+        <span class="settings-gear" aria-hidden="true">⚙</span>
+        <span>设置</span>
+      </button>
 
       <!-- 主菜单 -->
       <section id="screen-menu" class="screen menu-screen is-active" aria-label="主菜单">
@@ -57,7 +54,7 @@
                 <span class="btn-arrow">→</span>
               </button>
             </nav>
-            <p class="menu-tip"><kbd>WASD</kbd> 移动 <span>·</span> 鼠标转向 <span>·</span> 左键挠击 <span>·</span> 右键格挡</p>
+            <p class="menu-tip"><kbd>WASD</kbd> 移动 <span>·</span> 视角锁定敌方 <span>·</span> 左键挠击 <span>·</span> 右键格挡</p>
           </div>
 
           <div class="menu-stage" id="menu-stage" aria-label="雨夜霓虹街心，五只猫猫追逐毛线球">
@@ -240,9 +237,8 @@
             </div>
           </div>
 
-          <div id="pointer-hint" class="pointer-hint" hidden>点击画面锁定鼠标 · 移动鼠标控制视角</div>
           <div id="float-layer" class="float-layer" aria-hidden="true"></div>
-          <div id="battle-crosshair" class="battle-crosshair" aria-hidden="true"></div>
+          <div id="battle-crosshair" class="battle-crosshair" aria-hidden="true"><span>LOCK ON</span></div>
 
           <div id="mobile-controls" class="mobile-controls" aria-label="触屏操作">
             <div id="joystick-zone" class="joystick-zone">
@@ -285,6 +281,49 @@
         </div>
       </section>
 
+      <!-- 设置弹窗 -->
+      <div id="settings-modal" class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+        <div class="modal-backdrop" id="settings-backdrop"></div>
+        <div class="modal-card settings-card">
+          <button class="modal-x" id="settings-x" type="button" aria-label="关闭设置">×</button>
+          <div class="settings-kicker">OPTIONS · 本机偏好</div>
+          <h2 id="settings-title">设置</h2>
+          <p class="modal-sub">调整声音与操作，更改会立即生效并保存在本机。</p>
+          <div class="settings-list">
+            <div class="setting-row">
+              <div class="setting-head">
+                <label for="volume-slider">系统音量</label>
+                <span class="setting-value"><output id="volume-value" for="volume-slider">70</output><span class="setting-unit">%</span></span>
+              </div>
+              <input id="volume-slider" class="setting-range" type="range" min="0" max="100" step="1" value="70" autocomplete="off" />
+              <p class="setting-note">背景音乐与全部游戏音效的总音量。</p>
+            </div>
+            <div class="setting-row">
+              <div class="setting-head">
+                <label for="hit-volume-slider">打击音效音量</label>
+                <span class="setting-value"><output id="hit-volume-value" for="hit-volume-slider">100</output><span class="setting-unit">%</span></span>
+              </div>
+              <input id="hit-volume-slider" class="setting-range" type="range" min="0" max="100" step="1" value="100" autocomplete="off" />
+              <p class="setting-note">挠击、受击、哈气和蓄力等战斗音效。</p>
+            </div>
+            <div class="setting-row">
+              <div class="setting-head">
+                <label for="mouse-sensitivity">鼠标灵敏度</label>
+                <span class="setting-value"><output id="mouse-sensitivity-value" for="mouse-sensitivity">100</output><span class="setting-unit">%</span></span>
+              </div>
+              <input id="mouse-sensitivity" class="setting-range" type="range" min="20" max="200" step="5" value="100" autocomplete="off" />
+              <p class="setting-note">当前视角已自动锁定敌方，鼠标不再转动镜头；此偏好会保存在本机。</p>
+            </div>
+          </div>
+          <div class="settings-footer">
+            <button id="btn-mute" class="audio-btn settings-mute" type="button" aria-label="静音" aria-pressed="false">
+              <span id="mute-icon" aria-hidden="true">🔊</span><span>静音</span>
+            </button>
+            <button id="settings-done" class="btn btn-primary settings-done" type="button">完成</button>
+          </div>
+        </div>
+      </div>
+
       <!-- 退出画面 -->
       <div id="exit-screen" class="exit-screen" hidden>
         <div class="exit-card">
@@ -297,6 +336,14 @@
 
       <div id="toast-root" class="toast-root" aria-live="assertive"></div>
       <div id="connection-note" class="connection-note" hidden>正在连接服务器…</div>
+      <div id="rotate-device" class="rotate-device" role="status" aria-live="polite">
+        <div class="rotate-device-card">
+          <div class="rotate-device-icon" aria-hidden="true"></div>
+          <h2>请把手机横过来</h2>
+          <p>左边摇杆移动，右边攻击、防御和技能。</p>
+          <small>ROTATE TO LANDSCAPE</small>
+        </div>
+      </div>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>

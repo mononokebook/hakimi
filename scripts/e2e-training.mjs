@@ -132,7 +132,8 @@ try {
     const s = __HAKIMI__.getState();
     return s.players.find((p) => p.slot === s.you).state === 'idle';
   }, null, { timeout: 7000 });
-  // 方向验证：面向 +Z 时，屏幕右是 -X，按 D 应向 -X 移动；鼠标向右应减小 yaw
+  // 方向验证：面向 +Z 时，屏幕右是 -X，按 D 应向 -X 移动。
+  // 视角自动锁定木偶，鼠标移动不再改变镜头。
   await page.keyboard.down('d');
   await page.waitForTimeout(420);
   await page.keyboard.up('d');
@@ -142,12 +143,46 @@ try {
     return s.players.find((p) => p.slot === s.you).x;
   });
   console.log('strafe right (D) x:', strafeX);
-  const yaw0 = await page.evaluate(() => __HAKIMI__.scenes.battleScene.getAimYaw());
-  await page.evaluate(() => __HAKIMI__.scenes.battleScene.addLook(100, 0));
-  const yaw1 = await page.evaluate(() => __HAKIMI__.scenes.battleScene.getAimYaw());
-  console.log('look right yaw:', yaw0, '->', yaw1);
+  await page.waitForFunction(() => {
+    const scene = __HAKIMI__.scenes.battleScene;
+    return Math.abs(scene.cameraYaw - scene.getAimYaw()) < 0.002;
+  }, null, { timeout: 5000 });
+  const lockBefore = await page.evaluate(() => {
+    const s = __HAKIMI__.getState();
+    const enemy = s.players.find((p) => p.slot !== s.you);
+    const scene = __HAKIMI__.scenes.battleScene;
+    const target = scene.projectPoint(enemy.x, enemy.isDummy ? 1.16 : 0.58, enemy.z);
+    return {
+      aim: scene.getAimYaw(),
+      cameraYaw: scene.cameraYaw,
+      target,
+      center: { x: innerWidth / 2, y: innerHeight / 2 },
+    };
+  });
+  await page.mouse.move(520, 300);
+  await page.mouse.move(1080, 610, { steps: 8 });
+  await page.waitForTimeout(350);
+  const lockAfter = await page.evaluate(() => {
+    const s = __HAKIMI__.getState();
+    const enemy = s.players.find((p) => p.slot !== s.you);
+    const scene = __HAKIMI__.scenes.battleScene;
+    const target = scene.projectPoint(enemy.x, enemy.isDummy ? 1.16 : 0.58, enemy.z);
+    const centerLock = Math.abs(target.x - innerWidth / 2) < 1.5 && Math.abs(target.y - innerHeight / 2) < 1.5;
+    return {
+      aim: scene.getAimYaw(),
+      cameraYaw: scene.cameraYaw,
+      target,
+      centerLock,
+      pointerLock: document.pointerLockElement?.id || null,
+    };
+  });
+  console.log('lock-on:', { before: lockBefore, after: lockAfter });
   if (!(strafeX < -0.4)) errors.push(`Strafe D moved to wrong direction: x=${strafeX}`);
-  if (!(yaw1 < yaw0 - 0.1)) errors.push(`Look right changed yaw wrong: ${yaw0} -> ${yaw1}`);
+  if (!lockAfter.centerLock) errors.push(`Enemy is not centered by the lock-on camera: ${JSON.stringify(lockAfter.target)}`);
+  if (Math.abs(lockAfter.aim - lockBefore.aim) > 0.01 || Math.abs(lockAfter.cameraYaw - lockBefore.cameraYaw) > 0.01) {
+    errors.push(`Mouse movement changed the locked camera: ${JSON.stringify({ before: lockBefore, after: lockAfter })}`);
+  }
+  if (lockAfter.pointerLock) errors.push(`Pointer lock should be disabled: ${lockAfter.pointerLock}`);
   // E 哈气应触发真实哈气录音；普通攻击起手应触发猫叫
   await page.keyboard.press('e');
   await page.waitForTimeout(350);

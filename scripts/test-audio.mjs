@@ -96,7 +96,10 @@ try {
   console.log('cat sfx wiring:', { hasLaoWu: catSounds.hasLaoWu, sfxNames: catSounds.sfxNames });
   if (!catSounds.hasLaoWu) throw new Error('playLaoWu is missing');
   if (catSounds.out['laowu.wav'].duration < 1.5) throw new Error('laowu sound is unexpectedly short');
-  // 音量与静音 UI
+  // 设置面板：静音、系统音量、打击音效音量。
+  await page.click('#btn-settings');
+  await page.waitForSelector('#settings-modal:not([hidden])');
+  if (!(await page.locator('#btn-settings').isVisible())) throw new Error('settings trigger is missing');
   await page.locator('#btn-mute').click();
   const muted = await page.evaluate(() => ({ muted: __HAKIMI__.audio.muted, icon: document.getElementById('mute-icon').textContent, bgmVol: __HAKIMI__.audio.bgm.menu.volume }));
   console.log('after mute:', muted);
@@ -107,6 +110,16 @@ try {
     s.dispatchEvent(new Event('input', { bubbles: true }));
   });
   console.log('after volume 30:', await page.evaluate(() => ({ volume: __HAKIMI__.audio.volume, label: document.getElementById('volume-value').textContent, bgmVol: Math.round(__HAKIMI__.audio.bgm.menu.volume * 100) / 100 })));
+  await page.evaluate(() => {
+    const s = document.getElementById('hit-volume-slider');
+    s.value = '40';
+    s.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  console.log('after hit volume 40:', await page.evaluate(() => ({
+    hitVolume: __HAKIMI__.audio.hitVolume,
+    label: document.getElementById('hit-volume-value').textContent,
+    stored: localStorage.getItem('hakimi.hitVolume'),
+  })));
 } catch (err) {
   console.error(err);
   process.exitCode = 1;
